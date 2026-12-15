@@ -5,6 +5,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { ensureStore, addMemory, queryMemory, readAllMemories, removeMemory } from '../src/core/memory.mjs';
 import { createTaskWorktree, cleanupTaskWorktree } from '../src/core/worktree.mjs';
+import { startMcpStdioServer } from '../src/core/mcp.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = fileURLToPath(import.meta.url);
@@ -93,6 +94,60 @@ export function installClaudeCommands(options = {}) {
   return { claudeCommandsDir, commands: installedFiles };
 }
 
+function upsertJsonMcpServer(filePath, entry) {
+  let data = {};
+  if (fs.existsSync(filePath)) {
+    data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  }
+  if (!data.mcpServers || typeof data.mcpServers !== 'object') {
+    data.mcpServers = {};
+  }
+  data.mcpServers['ai-kit'] = entry;
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
+function upsertCodexTomlMcp(filePath, cliPath) {
+  const content = fs.readFileSync(filePath, 'utf8');
+  const escapedPath = cliPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const block = `[mcp_servers.ai-kit]\ncommand = "node"\nargs = ["${escapedPath}", "mcp"]\n`;
+  const sectionRe = /^\[mcp_servers\.(?:"ai-kit"|ai-kit)\][\s\S]*?(?=^\[|\s*$)/m;
+  const next = sectionRe.test(content)
+    ? content.replace(sectionRe, block.trimEnd())
+    : `${content.trimEnd()}\n\n${block}`;
+  fs.writeFileSync(filePath, next.endsWith('\n') ? next : `${next}\n`, 'utf8');
+}
+
+/**
+ * Register ai-kit as an MCP server across detected local AI clients.
+ */
+export function registerMcpClients(options = {}) {
+  const homeDir = options.homeDir || os.homedir();
+  const cliPath = options.cliPath || CLI_PATH;
+  const registered = [];
+
+  const claudeJson = options.claudeJsonPath || path.join(homeDir, '.claude.json');
+  if (fs.existsSync(claudeJson)) {
+    upsertJsonMcpServer(claudeJson, { type: 'stdio', command: 'node', args: [cliPath, 'mcp'] });
+    registered.push({ client: 'claude-code', configPath: claudeJson });
+  }
+
+  const antigravityDir = path.join(homeDir, '.gemini', 'antigravity');
+  const antigravityMcp = options.antigravityMcpPath || path.join(antigravityDir, 'mcp_config.json');
+  if (options.antigravityMcpPath ? fs.existsSync(path.dirname(antigravityMcp)) : fs.existsSync(antigravityDir)) {
+    upsertJsonMcpServer(antigravityMcp, { command: 'node', args: [cliPath, 'mcp'] });
+    registered.push({ client: 'antigravity', configPath: antigravityMcp });
+  }
+
+  const codexToml = options.codexTomlPath || path.join(homeDir, '.codex', 'config.toml');
+  if (fs.existsSync(codexToml)) {
+    upsertCodexTomlMcp(codexToml, cliPath);
+    registered.push({ client: 'codex', configPath: codexToml });
+  }
+
+  return registered;
+}
+
 export function installGlobal(mode = 'standard', options = {}) {
   const safeMode = VALID_MODES.includes(mode) ? mode : 'standard';
   const homeKit = getHomeKitDir(options.homeDir);
@@ -138,11 +193,22 @@ export function installGlobal(mode = 'standard', options = {}) {
     cliPath: options.cliPath
   });
 
+  const mcpClients = options.skipMcpRegister
+    ? []
+    : registerMcpClients({
+        homeDir: options.homeDir,
+        cliPath: options.cliPath,
+        claudeJsonPath: options.claudeJsonPath,
+        antigravityMcpPath: options.antigravityMcpPath,
+        codexTomlPath: options.codexTomlPath
+      });
+
   return {
     homeKit,
     mode: safeMode,
     claudeCommandsDir: claudeResult.claudeCommandsDir,
-    commands: claudeResult.commands
+    commands: claudeResult.commands,
+    mcpClients
   };
 }
 
@@ -185,6 +251,14 @@ export function runCli(argv = process.argv.slice(2)) {
     const res = installGlobal(rest[0] || 'standard');
     console.log(`AI-Kit installed at ${res.homeKit} (mode: ${res.mode})`);
     console.log(`Claude Code slash commands installed at ${res.claudeCommandsDir}: ${res.commands.map(f => '/' + f.replace(/\.md$/, '')).join(', ')}`);
+    if (res.mcpClients.length > 0) {
+      console.log(`MCP server registered in: ${res.mcpClients.map(c => `${c.client} (${c.configPath})`).join(', ')}`);
+    }
+  } else if (cmd === 'mcp') {
+    startMcpStdioServer({ initProject });
+  } else if (cmd === 'register-mcp') {
+    const clients = registerMcpClients();
+    console.log(JSON.stringify({ registered: clients }, null, 2));
   } else if (cmd === 'init') {
     const res = initProject(rest[0] || process.cwd(), rest[1] || 'standard');
     console.log(`AI-Kit project initialized at ${res.targetDir}`);
@@ -215,7 +289,7 @@ export function runCli(argv = process.argv.slice(2)) {
       process.exitCode = 1;
     }
   } else {
-    console.log('Usage: ai-kit <install [standard|autopilot] | init [dir] | memory <list|query|add|remove> | wt <add|remove>>');
+    console.log('Usage: ai-kit <install [standard|autopilot] | mcp | register-mcp | init [dir] | memory <list|query|add|remove> | wt <add|remove>>');
   }
 }
 

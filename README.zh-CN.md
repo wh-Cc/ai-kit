@@ -13,20 +13,20 @@
 
 ## 快速开始
 
-### 1. 全局安装（规则 + 记忆 + Claude Code 斜杠命令）
-在 `ai-kit` 仓库目录执行：
+### 1. 一键安装与注册 MCP 服务
+在 `ai-kit` 仓库目录执行**一条命令**即可完成全部配置：
 ```bash
-# 可选：注册全局 `ai-kit` 命令，之后可在任意目录直接运行 ai-kit
-npm link
-
-# 安装全局规范与 Claude Code 斜杠命令（standard 模式：重大架构变更前先确认）
 node bin/cli.mjs install standard
 # 或使用 autopilot 模式（队列任务端到端自动执行，仅关键高风险节点暂停）：
 # node bin/cli.mjs install autopilot
 ```
-安装后会自动初始化：
-- `~/.ai-kit/`：`AGENTS.md`、`blueprints/fullstack-core.md`、`bin/memory.mjs` 与 `memory/*.jsonl`
-- `~/.claude/commands/`：Claude Code 全局斜杠命令（`/ai-kit-init`、`/ai-kit-redblue`、`/ai-kit-wt`、`/ai-kit-mem`）
+这一条命令会自动完成：
+- 初始化 `~/.ai-kit/`：`AGENTS.md`、`blueprints/fullstack-core.md`、`bin/memory.mjs` 与 `memory/*.jsonl`
+- 安装 Claude Code 全局斜杠命令（`~/.claude/commands/`）：`/ai-kit-init`、`/ai-kit-redblue`、`/ai-kit-wt`、`/ai-kit-mem`
+- **自动注册 `ai-kit` 为 MCP 服务**到本机已安装的 AI 客户端（如 Claude Code `~/.claude.json`、Antigravity `~/.gemini/antigravity/mcp_config.json`、Codex CLI `~/.codex/config.toml`）
+
+> 若仅需单独重新注册 MCP 服务，可运行：`node bin/cli.mjs register-mcp`。
+> 若希望在终端任意目录直接敲 `ai-kit`，可执行一次 `sudo npm link`（或自行加入 PATH）。
 
 ### 2. 在目标项目中初始化
 
@@ -55,7 +55,26 @@ npm test
 # 或 node --test tests/*.test.mjs
 ```
 
-## 日常使用（Claude Code 斜杠命令 & 自然语言）
+## MCP 服务能力说明
+
+注册为 MCP 服务后，AI 助手（Claude Code / Codex / Antigravity 等）可直接调用以下能力，无需你记忆任何 CLI 命令：
+
+### MCP Tools（工具）
+- `ai_kit_init`：在当前项目初始化 `AGENTS.md`、`CLAUDE.md`、`docs/blueprints/fullstack-core.md` 与 `docs/plans/queue.md`
+- `ai_kit_help`：随时查看 AI-Kit 完整使用说明文档（支持 `zh` / `en`）
+- `ai_kit_memory_query` / `ai_kit_memory_list` / `ai_kit_memory_add` / `ai_kit_memory_remove`：读写与检索 `~/.ai-kit/memory/` 个人私有记忆（强制防污染门禁）
+- `ai_kit_worktree_add` / `ai_kit_worktree_remove`：创建与清理并行开发 `git worktree` 及任务卡
+
+### MCP Resources（内置文档与规范）
+- `ai-kit://docs/guide-zh`（中文使用指南）
+- `ai-kit://docs/guide-en`（英文使用指南）
+- `ai-kit://rules/global`（全局工程协议）
+- `ai-kit://blueprints/fullstack-core`（全栈核心蓝图）
+
+### MCP Prompts（快捷工作流）
+- `init-project`、`red-blue-audit`、`parallel-worktree`
+
+## 日常使用（自然语言 & 斜杠命令）
 
 - **`/ai-kit-init [standard|autopilot]`**：在当前项目一键初始化 AI-Kit 文件结构。
 - **`/ai-kit-redblue <模块或接口>`**：启动红蓝对抗审计——先针对越权/IDOR、恶意参数、并发重复提交、非法状态跳转编写攻击测试，再修复并永久保留回归测试。

@@ -5,7 +5,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addMemory, queryMemory, removeMemory } from '../src/core/memory.mjs';
-import { installGlobal, initProject } from '../bin/cli.mjs';
+import { installGlobal, initProject, registerMcpClients } from '../bin/cli.mjs';
+import { createMcpHandler } from '../src/core/mcp.mjs';
 
 test('memory pollution gate blocks unverified writes and accepts verified entries', () => {
   const memDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-mem-'));
@@ -87,4 +88,95 @@ test('worktree creation and cleanup work in a git repository', () => {
   });
   assert.equal(fs.existsSync(out.worktreeDir), false);
   fs.rmSync(tmpRoot, { recursive: true, force: true });
+});
+
+test('MCP handler supports initialize, tools, resources, and prompts', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-mcp-'));
+  const homeDir = path.join(tmpRoot, 'home');
+  const memDir = path.join(homeDir, '.ai-kit', 'memory');
+  const projectDir = path.join(tmpRoot, 'proj');
+  fs.mkdirSync(projectDir, { recursive: true });
+
+  try {
+    const handler = createMcpHandler({
+      initProject: (dir, mode, opts) => initProject(dir, mode, { ...opts, homeDir }),
+      memoryDir: memDir
+    });
+
+    const initRes = await handler({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } });
+    assert.equal(initRes.result.serverInfo.name, 'ai-kit');
+
+    const toolsRes = await handler({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    const toolNames = toolsRes.result.tools.map(t => t.name);
+    assert.ok(toolNames.includes('ai_kit_init'));
+    assert.ok(toolNames.includes('ai_kit_help'));
+    assert.ok(toolNames.includes('ai_kit_memory_query'));
+
+    const helpRes = await handler({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'ai_kit_help', arguments: { lang: 'zh' } }
+    });
+    assert.match(helpRes.result.content[0].text, /AI-Kit/);
+
+    const projInitRes = await handler({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'ai_kit_init', arguments: { projectDir, mode: 'standard' } }
+    });
+    assert.equal(projInitRes.result.isError, undefined);
+    assert.ok(fs.existsSync(path.join(projectDir, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(projectDir, 'docs/plans/queue.md')));
+
+    const resRead = await handler({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'resources/read',
+      params: { uri: 'ai-kit://docs/guide-zh' }
+    });
+    assert.match(resRead.result.contents[0].text, /快速开始/);
+
+    const promptGet = await handler({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'prompts/get',
+      params: { name: 'init-project', arguments: { mode: 'autopilot' } }
+    });
+    assert.match(promptGet.result.messages[0].content.text, /ai_kit_init/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('registerMcpClients registers ai-kit idempotently without clobbering existing servers', () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-reg-'));
+  try {
+    const claudeJson = path.join(tmpHome, '.claude.json');
+    fs.writeFileSync(
+      claudeJson,
+      JSON.stringify({ mcpServers: { existing: { type: 'stdio', command: 'echo' } } }, null, 2),
+      'utf8'
+    );
+    fs.mkdirSync(path.join(tmpHome, '.gemini', 'antigravity'), { recursive: true });
+    fs.mkdirSync(path.join(tmpHome, '.codex'), { recursive: true });
+    const codexToml = path.join(tmpHome, '.codex', 'config.toml');
+    fs.writeFileSync(codexToml, 'model = "gpt-5"\n', 'utf8');
+
+    const first = registerMcpClients({ homeDir: tmpHome, cliPath: '/tmp/ai-kit/bin/cli.mjs' });
+    assert.equal(first.length, 3);
+
+    // Run a second time to verify idempotency
+    registerMcpClients({ homeDir: tmpHome, cliPath: '/tmp/ai-kit/bin/cli.mjs' });
+
+    const claudeData = JSON.parse(fs.readFileSync(claudeJson, 'utf8'));
+    assert.ok(claudeData.mcpServers.existing);
+    assert.deepEqual(claudeData.mcpServers['ai-kit'].args, ['/tmp/ai-kit/bin/cli.mjs', 'mcp']);
+
+    const codexText = fs.readFileSync(codexToml, 'utf8');
+    assert.equal(codexText.match(/\[mcp_servers\.ai-kit\]/g)?.length, 1);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
 });

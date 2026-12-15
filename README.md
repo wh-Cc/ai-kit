@@ -13,18 +13,19 @@ A zero-dependency, vendor-neutral engineering harness for solo developers and sm
 
 ## Quick Start
 
-### 1. Install Global Harness & Slash Commands
+### 1. One-Command Install & MCP Registration
+Run a single command inside the `ai-kit` directory:
 ```bash
-# Optional: link `ai-kit` as a global CLI command
-npm link
-
 node bin/cli.mjs install standard
 # Or use autopilot mode for autonomous multi-step execution:
 # node bin/cli.mjs install autopilot
 ```
-This initializes:
-- `~/.ai-kit/` (`AGENTS.md`, `blueprints/fullstack-core.md`, `bin/memory.mjs`, and `memory/*.jsonl`)
-- `~/.claude/commands/` (Global Claude Code slash commands: `/ai-kit-init`, `/ai-kit-redblue`, `/ai-kit-wt`, `/ai-kit-mem`)
+This single command automatically:
+- Initializes `~/.ai-kit/` (`AGENTS.md`, `blueprints/fullstack-core.md`, `bin/memory.mjs`, and `memory/*.jsonl`)
+- Installs global Claude Code slash commands (`~/.claude/commands/`): `/ai-kit-init`, `/ai-kit-redblue`, `/ai-kit-wt`, `/ai-kit-mem`
+- **Registers `ai-kit` as an MCP server** in detected local AI clients (`~/.claude.json`, `~/.gemini/antigravity/mcp_config.json`, `~/.codex/config.toml`)
+
+> You can also run `node bin/cli.mjs register-mcp` to re-register MCP clients only.
 
 ### 2. Initialize Inside Your Project
 **Option A — In Claude Code (recommended, zero typing):**
@@ -49,6 +50,13 @@ Generated project files:
 ```bash
 node --test tests/*.test.mjs
 ```
+
+## MCP Server Capabilities
+
+Once registered, any MCP-compatible client (Claude Code, Codex CLI, Antigravity, etc.) can directly use:
+- **Tools**: `ai_kit_init`, `ai_kit_help`, `ai_kit_memory_query`, `ai_kit_memory_add`, `ai_kit_memory_list`, `ai_kit_memory_remove`, `ai_kit_worktree_add`, `ai_kit_worktree_remove`
+- **Resources**: `ai-kit://docs/guide-zh`, `ai-kit://docs/guide-en`, `ai-kit://rules/global`, `ai-kit://blueprints/fullstack-core`
+- **Prompts**: `init-project`, `red-blue-audit`, `parallel-worktree`
 
 ## Daily Usage in Your Coding Agent / IDE
 
