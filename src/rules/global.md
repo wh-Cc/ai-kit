@@ -5,7 +5,7 @@
 - **Plain-Intent Execution**: Never force users to memorize CLI flags or complex commands. Translate natural-language intent directly into actions:
   - *Setup / Add Modules*: Initialize project structure, inject relevant blueprints, and align contracts before coding.
   - *Feature Backlog*: Break requirements into verifiable `- [ ]` tasks in `docs/plans/queue.md` and execute sequentially (auto-append new requests anytime).
-  - *Parallel Tracks*: Spin up isolated `git worktree` directories with scoped `docs/plans/<task>.md` cards and give ready-to-paste starter prompts per window.
+  - *Parallel Tracks*: Prefer the host IDE/agent's built-in concurrent subagent/multi-workspace orchestration (e.g., Antigravity subagents with isolated branch/share workspaces or `/teamwork`) to execute independent subtasks in parallel and merge them automatically; fall back to `git worktree` + `docs/plans/<task>.md` cards when running in single-agent environments.
 - **Outcome-Focused Reporting**: Explain plans and blockers practically. Self-heal lint, type, or unit-test failures silently before reporting back unless a business decision is required.
 
 ## 2. Anti-Hallucination & Context Resilience

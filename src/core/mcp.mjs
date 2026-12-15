@@ -5,7 +5,6 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { addMemory, queryMemory, readAllMemories, removeMemory } from './memory.mjs';
 import { createTaskWorktree, cleanupTaskWorktree } from './worktree.mjs';
-import { startParallelRun, getParallelRunStatus, mergeParallelRun } from './orchestrator.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -196,75 +195,6 @@ const TOOL_DEFS = [
         type: 'string',
         enum: ['zh', 'en'],
         description: { zh: '文档语言：zh（简体中文）或 en（英文），默认使用当前配置语言。', en: 'Documentation language: zh (Simplified Chinese) or en (English).' }
-      }
-    }
-  },
-  {
-    name: 'ai_kit_parallel_run',
-    description: {
-      zh: '全自动多进程并行开发：为每个任务自动创建隔离 git worktree，并发拉起多个无头 AI 子进程（claude / codex）同时执行。',
-      en: 'Fully automated multi-process development: create isolated git worktrees and spawn concurrent headless AI worker processes (claude / codex).'
-    },
-    properties: {
-      repoDir: {
-        type: 'string',
-        description: { zh: 'Git 仓库根目录绝对路径（默认当前工作目录）。', en: 'Absolute path to the git repository root (defaults to cwd).' }
-      },
-      tasks: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            name: { type: 'string', description: { zh: '短横线任务名（如 auth-api）。', en: 'Kebab-case task name.' } },
-            prompt: { type: 'string', description: { zh: '交给该独立进程的完整开发需求。', en: 'Task requirement prompt for this worker process.' } }
-          },
-          required: ['name', 'prompt']
-        },
-        description: { zh: '要并发执行的子任务列表。', en: 'List of tasks to run concurrently.' }
-      },
-      runner: {
-        type: 'string',
-        enum: ['auto', 'claude', 'codex'],
-        description: { zh: '无头执行器：auto（自动检测）、claude 或 codex。', en: 'Headless CLI runner: auto, claude, or codex.' }
-      },
-      wait: {
-        type: 'boolean',
-        description: { zh: '是否同步等待全部进程结束（默认 false，后台并发执行并立即返回 runId）。', en: 'Wait for all processes to finish (default false).' }
-      },
-      skipPermissions: {
-        type: 'boolean',
-        description: { zh: '是否在隔离 worktree 中跳过权限确认以实现无人值守执行（默认 false）。', en: 'Bypass permission prompts in isolated worktrees (default false).' }
-      }
-    },
-    required: ['tasks']
-  },
-  {
-    name: 'ai_kit_parallel_status',
-    description: {
-      zh: '查询多进程并行任务的实时状态、退出码与最新日志输出。',
-      en: 'Inspect status, exit codes, and recent logs of a parallel multi-process run.'
-    },
-    properties: {
-      runId: {
-        type: 'string',
-        description: { zh: '可选：并行任务 runId（留空则查询最近一次运行）。', en: 'Optional runId (defaults to the latest run).' }
-      }
-    }
-  },
-  {
-    name: 'ai_kit_parallel_merge',
-    description: {
-      zh: '将已完成的并行开发 worktree 分支自动提交并合并回主分支，合并成功后自动清理临时 worktree。',
-      en: 'Commit and merge completed parallel worktree branches back to the main branch and clean up.'
-    },
-    properties: {
-      runId: {
-        type: 'string',
-        description: { zh: '可选：并行任务 runId（留空则处理最近一次运行）。', en: 'Optional runId (defaults to the latest run).' }
-      },
-      cleanup: {
-        type: 'boolean',
-        description: { zh: '合并成功后是否自动清理 worktree 与临时分支（默认 true）。', en: 'Clean up worktree and branch after merge (default true).' }
       }
     }
   }
@@ -473,27 +403,6 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
       return { content: [{ type: 'text', text: readPackageFile(file) }] };
     }
 
-    if (name === 'ai_kit_parallel_run') {
-      const state = await startParallelRun({
-        repoDir: args.repoDir || process.cwd(),
-        tasks: args.tasks || [],
-        runner: args.runner || 'auto',
-        wait: Boolean(args.wait),
-        skipPermissions: Boolean(args.skipPermissions)
-      });
-      return { content: [{ type: 'text', text: JSON.stringify(state, null, 2) }] };
-    }
-
-    if (name === 'ai_kit_parallel_status') {
-      const state = getParallelRunStatus(args.runId);
-      return { content: [{ type: 'text', text: JSON.stringify(state, null, 2) }] };
-    }
-
-    if (name === 'ai_kit_parallel_merge') {
-      const res = mergeParallelRun(args.runId, { cleanup: args.cleanup !== false });
-      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
-    }
-
     throw new Error(`Unknown tool: ${name}`);
   }
 
@@ -594,7 +503,7 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
         } else if (params.name === 'parallel-worktree') {
           text = `Call the MCP tool \`ai_kit_worktree_add\` with taskName="${pArgs.taskName || 'feature-task'}" and provide a ready-to-paste starter prompt for the new worktree window.`;
         } else if (params.name === 'parallel-run') {
-          text = `Split the following requirements into independent, non-overlapping tasks (each with a kebab-case \`name\` and clear \`prompt\`), then call \`ai_kit_parallel_run\` to launch isolated concurrent worker processes:\n\n${pArgs.requirements || ''}\n\nAfter launching, report the runId, branches, and log paths, and use \`ai_kit_parallel_status\` / \`ai_kit_parallel_merge\` to track and merge upon completion.`;
+          text = `Use Antigravity's built-in concurrent subagent / multi-workspace capabilities (do NOT shell out to external claude or codex CLIs) to implement the following requirements in parallel:\n\n${pArgs.requirements || ''}\n\nWorkflow:\n1. Align shared contracts first and split the work into non-overlapping subtasks.\n2. Launch concurrent subagents using isolated workspaces (e.g., invoke_subagent with Workspace="branch" or "share", or run_workflow) so each subagent develops and tests its own scope independently following AGENTS.md and docs/blueprints/fullstack-core.md.\n3. Wait for all subagents to finish, integrate their verified changes into the main workspace, run the full test suite, and report the final summary in the user's language.`;
         } else {
           return {
             jsonrpc: '2.0',

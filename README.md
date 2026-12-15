@@ -60,7 +60,7 @@ node --test tests/*.test.mjs
 ## MCP Server Capabilities
 
 Once registered, any MCP-compatible client (Claude Code, Codex CLI, Antigravity, etc.) can directly use:
-- **Tools**: `ai_kit_init`, `ai_kit_help`, `ai_kit_memory_query`, `ai_kit_memory_add`, `ai_kit_memory_list`, `ai_kit_memory_remove`, `ai_kit_worktree_add`, `ai_kit_worktree_remove`, `ai_kit_parallel_run`, `ai_kit_parallel_status`, `ai_kit_parallel_merge`
+- **Tools**: `ai_kit_init`, `ai_kit_help`, `ai_kit_memory_query`, `ai_kit_memory_add`, `ai_kit_memory_list`, `ai_kit_memory_remove`, `ai_kit_worktree_add`, `ai_kit_worktree_remove`
 - **Resources**: `ai-kit://docs/guide-zh`, `ai-kit://docs/guide-en`, `ai-kit://rules/global`, `ai-kit://blueprints/fullstack-core`
 - **Prompts**: `init-project`, `red-blue-audit`, `parallel-worktree`, `parallel-run`
 

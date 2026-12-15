@@ -70,7 +70,6 @@ npm test
 - `ai_kit_help`：随时查看 AI-Kit 完整使用说明文档（支持 `zh` / `en`）
 - `ai_kit_memory_query` / `ai_kit_memory_list` / `ai_kit_memory_add` / `ai_kit_memory_remove`：读写与检索 `~/.ai-kit/memory/` 个人私有记忆（强制防污染门禁）
 - `ai_kit_worktree_add` / `ai_kit_worktree_remove`：创建与清理并行开发 `git worktree` 及任务卡
-- `ai_kit_parallel_run` / `ai_kit_parallel_status` / `ai_kit_parallel_merge`：**全自动多进程并行开发**——自动建隔离 worktree、并发拉起多个无头 AI 子进程（`claude` / `codex`）同时开发、实时查状态与日志、并在完成后自动合并分支与清理 worktree
 
 ### MCP Resources（内置文档与规范）
 - `ai-kit://docs/guide-zh`（中文使用指南）
@@ -79,7 +78,7 @@ npm test
 - `ai-kit://blueprints/fullstack-core`（全栈核心蓝图）
 
 ### MCP Prompts（快捷工作流）
-- `init-project`、`red-blue-audit`、`parallel-worktree`、`parallel-run`（全自动多进程并行开发）
+- `init-project`、`red-blue-audit`、`parallel-worktree`、`parallel-run`（使用宿主如 Antigravity 自带的并发子代理与隔离工作区全自动并行开发）
 
 ## 日常使用（自然语言 & 斜杠命令）
 
