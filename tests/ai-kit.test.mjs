@@ -137,7 +137,7 @@ test('MCP handler supports initialize, tools, resources, and prompts', async () 
       method: 'resources/read',
       params: { uri: 'ai-kit://docs/guide-zh' }
     });
-    assert.match(resRead.result.contents[0].text, /快速开始/);
+    assert.match(resRead.result.contents[0].text, /为什么它对 AI 极度友好/);
 
     const promptGet = await handler({
       jsonrpc: '2.0',
