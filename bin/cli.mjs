@@ -304,32 +304,29 @@ function detectProjectSignals(dir) {
 
 const PROTOCOL_START = '<!-- ai-kit:protocol:start -->';
 const PROTOCOL_END = '<!-- ai-kit:protocol:end -->';
+const BLUEPRINT_START = '<!-- ai-kit:blueprint:start -->';
+const BLUEPRINT_END = '<!-- ai-kit:blueprint:end -->';
 const VALID_SUB_REPO_STRATEGIES = ['root-only', 'pointer-excluded', 'full-sync'];
 
-function mergeAgentsWithMarkers(agentsPath, protocolBody) {
-  const block = `${PROTOCOL_START}\n${protocolBody.trim()}\n${PROTOCOL_END}`;
-  if (!fs.existsSync(agentsPath)) {
-    fs.writeFileSync(
-      agentsPath,
-      `${block}\n\n<!-- Project-specific rules below are preserved across ai-kit upgrades -->\n`,
-      'utf8'
-    );
+function mergeFileWithMarkers(filePath, body, startMarker, endMarker, defaultFooter) {
+  const block = `${startMarker}\n${body.trim()}\n${endMarker}`;
+  if (!fs.existsSync(filePath)) {
+    fs.writeFileSync(filePath, `${block}\n\n${defaultFooter}\n`, 'utf8');
     return;
   }
 
-  const existing = fs.readFileSync(agentsPath, 'utf8');
-  const startIdx = existing.indexOf(PROTOCOL_START);
-  const endIdx = existing.indexOf(PROTOCOL_END);
+  const existing = fs.readFileSync(filePath, 'utf8');
+  const startIdx = existing.indexOf(startMarker);
+  const endIdx = existing.indexOf(endMarker);
 
   if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
     const before = existing.slice(0, startIdx);
-    const after = existing.slice(endIdx + PROTOCOL_END.length);
-    fs.writeFileSync(agentsPath, `${before}${block}${after}`, 'utf8');
+    const after = existing.slice(endIdx + endMarker.length);
+    fs.writeFileSync(filePath, `${before}${block}${after}`, 'utf8');
     return;
   }
 
-  // Existing hand-written AGENTS.md without markers: prepend managed block and preserve everything
-  fs.writeFileSync(agentsPath, `${block}\n\n${existing}`, 'utf8');
+  fs.writeFileSync(filePath, `${block}\n\n${existing}`, 'utf8');
 }
 
 function discoverLegacyDocs(rootDir, subRepoDirs = []) {
@@ -397,11 +394,23 @@ ${polyText}
 function writeRootHarness(dir, protocolContent, blueprintContent) {
   fs.mkdirSync(path.join(dir, 'docs/plans'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'docs/blueprints'), { recursive: true });
-  mergeAgentsWithMarkers(path.join(dir, 'AGENTS.md'), protocolContent);
+  mergeFileWithMarkers(
+    path.join(dir, 'AGENTS.md'),
+    protocolContent,
+    PROTOCOL_START,
+    PROTOCOL_END,
+    '<!-- Project-specific rules below are preserved across ai-kit upgrades -->'
+  );
   if (!fs.existsSync(path.join(dir, 'CLAUDE.md'))) {
     fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');
   }
-  fs.writeFileSync(path.join(dir, 'docs/blueprints/fullstack-core.md'), blueprintContent, 'utf8');
+  mergeFileWithMarkers(
+    path.join(dir, 'docs/blueprints/fullstack-core.md'),
+    blueprintContent,
+    BLUEPRINT_START,
+    BLUEPRINT_END,
+    '<!-- Project-specific architecture & contract notes below are preserved across ai-kit upgrades -->'
+  );
 }
 
 export function initProject(targetDir = process.cwd(), mode = 'standard', options = {}) {
@@ -454,9 +463,12 @@ export function initProject(targetDir = process.cwd(), mode = 'standard', option
       const shouldExclude = strategy === 'pointer-excluded' ? options.gitExclude !== false : Boolean(options.gitExclude);
 
       if (strategy === 'pointer-excluded') {
-        mergeAgentsWithMarkers(
+        mergeFileWithMarkers(
           path.join(repoDir, 'AGENTS.md'),
-          `# Workspace Pointer\n- Follow the root engineering protocol at \`../AGENTS.md\` and blueprints in \`../docs/\`.`
+          `# Workspace Pointer\n- Follow the root engineering protocol at \`../AGENTS.md\` and blueprints in \`../docs/\`.`,
+          PROTOCOL_START,
+          PROTOCOL_END,
+          '<!-- Sub-repo specific notes below are preserved across ai-kit upgrades -->'
         );
         if (!fs.existsSync(path.join(repoDir, 'CLAUDE.md'))) {
           fs.writeFileSync(path.join(repoDir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');

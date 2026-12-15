@@ -268,12 +268,17 @@ test('initProject preserves custom AGENTS.md rules via markers and discovers leg
     assert.ok(first.discoveredLegacyDocs.includes('aiDoc/arch.md'));
 
     const agentsPath = path.join(projectDir, 'AGENTS.md');
+    const bpPath = path.join(projectDir, 'docs/blueprints/fullstack-core.md');
     fs.appendFileSync(agentsPath, '\n## Custom Project Redline\n- Never drop audit_log table.\n', 'utf8');
+    fs.appendFileSync(bpPath, '\n## Custom Blueprint Rules\n- Keep DM8 sequence naming SEQ_*.\n', 'utf8');
 
     initProject(projectDir, 'autopilot', { homeDir });
     const updated = fs.readFileSync(agentsPath, 'utf8');
+    const updatedBp = fs.readFileSync(bpPath, 'utf8');
     assert.match(updated, /Custom Project Redline/);
     assert.match(updated, /Never drop audit_log table/);
+    assert.match(updatedBp, /Custom Blueprint Rules/);
+    assert.match(updatedBp, /Keep DM8 sequence naming SEQ_\*/);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
