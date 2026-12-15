@@ -276,6 +276,60 @@ function appendGitExclude(repoDir, patterns) {
   return true;
 }
 
+const STACK_MARKERS = [
+  ['package.json', 'Node.js / TypeScript / Frontend'],
+  ['pom.xml', 'Java (Maven)'],
+  ['build.gradle', 'Java / Kotlin (Gradle)'],
+  ['go.mod', 'Go'],
+  ['pyproject.toml', 'Python'],
+  ['requirements.txt', 'Python'],
+  ['Cargo.toml', 'Rust']
+];
+
+function detectProjectSignals(dir) {
+  const stacks = [];
+  for (const [file, label] of STACK_MARKERS) {
+    if (fs.existsSync(path.join(dir, file))) {
+      stacks.push(`${label} (\`${file}\`)`);
+    }
+  }
+  const topDirs = fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter(e => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules' && e.name !== 'docs')
+    .map(e => e.name);
+  return { stacks, topDirs };
+}
+
+function buildInitialProjectMap(targetDir, subRepos) {
+  const { stacks, topDirs } = detectProjectSignals(targetDir);
+  const stackText = stacks.length > 0 ? stacks.join(', ') : '_To be analyzed by AI from codebase_';
+  const dirText = topDirs.length > 0 ? topDirs.map(d => `- \`${d}/\``).join('\n') : '- _Empty workspace_';
+  const polyText = subRepos.length > 0 ? `\n## Sub-Repositories\n${subRepos.map(r => `- \`${r.name}/\``).join('\n')}\n` : '';
+
+  return `# Project Context & Boundary Map
+
+> Living document maintained automatically by AI as the project advances. Keep high-signal, accurate, and concise.
+
+## 1. Overview & Tech Stack
+- **Workspace**: \`${path.basename(targetDir)}\`
+- **Detected Stack**: ${stackText}
+- **Key Commands** (fill/verify from build configs):
+  - Build: \`<command>\`
+  - Test: \`<command>\`
+  - Lint / Typecheck: \`<command>\`
+
+## 2. Directory & Module Responsibilities
+${dirText}
+${polyText}
+## 3. Core Architecture & Data Flows
+- _Document primary request/data flows and shared API contracts here._
+
+## 4. Module Boundaries & Hard Guardrails
+- **Allowed**: Keep changes scoped to the target module; align shared contracts before cross-layer edits.
+- **Forbidden / High-Risk**: Do not bypass server-side auth/IDOR checks, do not weaken tests to pass, and inspect existing schemas before modifying state machines, billing, or DB migrations.
+`;
+}
+
 function writeHarnessFiles(dir, agentsContent, blueprintSrc) {
   fs.mkdirSync(path.join(dir, 'docs/plans'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'docs/blueprints'), { recursive: true });
@@ -301,7 +355,7 @@ export function initProject(targetDir = process.cwd(), mode = 'standard', option
   if (!fs.existsSync(queuePath)) {
     fs.writeFileSync(
       queuePath,
-      '# Task Queue\n\n- [ ] Align API contracts and core data models\n- [ ] Implement core endpoints and UI flows\n- [ ] Run Red-Blue adversarial checks and regression suite\n',
+      '# Task Queue\n\n- [ ] Analyze project structure and populate `docs/project-map.md`\n- [ ] Align API contracts and core data models\n- [ ] Implement core endpoints and UI flows\n- [ ] Run Red-Blue adversarial checks and regression suite\n',
       'utf8'
     );
   }
@@ -320,7 +374,12 @@ export function initProject(targetDir = process.cwd(), mode = 'standard', option
     };
   });
 
-  return { targetDir, queuePath, subRepos };
+  const projectMapPath = path.join(targetDir, 'docs/project-map.md');
+  if (!fs.existsSync(projectMapPath)) {
+    fs.writeFileSync(projectMapPath, buildInitialProjectMap(targetDir, subRepos), 'utf8');
+  }
+
+  return { targetDir, queuePath, projectMapPath, subRepos };
 }
 
 export function runCli(argv = process.argv.slice(2)) {

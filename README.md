@@ -49,6 +49,7 @@ ai-kit init
 ```
 Generated project files:
 - `AGENTS.md` & `CLAUDE.md`: Engineering protocol compatible with Claude Code, Cursor, Windsurf, Codex CLI, and other coding agents
+- `docs/project-map.md`: Living AI-friendly context & boundary map (tech stack, commands, module boundaries, guardrails)
 - `docs/blueprints/fullstack-core.md`: Fullstack architecture & security baseline
 - `docs/plans/queue.md`: Task queue to prevent long-context drift
 

@@ -53,6 +53,7 @@ ai-kit init
 
 初始化会在项目内生成：
 - `AGENTS.md` 与 `CLAUDE.md`：兼容 Claude Code、Cursor、Windsurf、Codex CLI 等编程助手的工程协议
+- `docs/project-map.md`：AI 友好的项目上下文地图（技术栈、关键命令、模块职责、核心数据流与边界控制，随项目推进自动演进）
 - `docs/blueprints/fullstack-core.md`：全栈架构与安全基线
 - `docs/plans/queue.md`：防上下文漂移的任务队列
 - 若根目录无 `.git` 但包含多个子仓库（如前后端双仓库），会自动在每个子仓库同步生成独立入口，单端打开也能直接生效。

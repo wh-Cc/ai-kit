@@ -57,6 +57,7 @@ test('installGlobal and initProject generate AGENTS.md, CLAUDE.md, blueprint, an
     const initialized = initProject(projectDir, 'autopilot', { homeDir });
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'AGENTS.md')));
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'CLAUDE.md')));
+    assert.ok(fs.existsSync(path.join(initialized.targetDir, 'docs/project-map.md')));
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'docs/blueprints/fullstack-core.md')));
     assert.ok(fs.existsSync(initialized.queuePath));
   } finally {

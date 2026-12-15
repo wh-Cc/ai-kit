@@ -241,7 +241,10 @@ const RESOURCE_DEFS = [
 const PROMPT_DEFS = [
   {
     name: 'init-project',
-    description: { zh: '在当前项目初始化 AI-Kit 工程规范', en: 'Initialize AI-Kit engineering harness in the current project' },
+    description: {
+      zh: '智能规划并生成 AI 友好的项目上下文与边界控制 .md（随项目推进自动演进）',
+      en: 'Analyze project, plan tasks, and generate AI-friendly living context & boundary .md docs'
+    },
     arguments: [
       {
         name: 'mode',
@@ -340,10 +343,12 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
                 ok: true,
                 targetDir: res.targetDir,
                 queuePath: res.queuePath,
+                projectMapPath: res.projectMapPath,
                 subRepos: res.subRepos || [],
                 generated: [
                   'AGENTS.md',
                   'CLAUDE.md',
+                  'docs/project-map.md',
                   'docs/blueprints/fullstack-core.md',
                   'docs/plans/queue.md'
                 ]
@@ -495,7 +500,13 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
         let text = '';
         if (params.name === 'init-project') {
           const mode = pArgs.mode || 'standard';
-          text = `Call the MCP tool \`ai_kit_init\` with mode="${mode}" for the current project directory, then summarize the generated files and ask what task to start.`;
+          text = [
+            `1. Call the MCP tool \`ai_kit_init\` with mode="${mode}" for the current project directory.`,
+            '2. Inspect the real codebase (directory layout, package.json/pom.xml/go.mod/pyproject.toml, entry points, and any existing docs/rules). Preserve valuable existing Mermaid diagrams and business rules.',
+            '3. Populate `docs/project-map.md` with concise, high-signal AI-friendly context: verified build/test/lint commands, module responsibilities, core data flows, strict module boundaries, and high-risk guardrails so future AI sessions perform at peak capability without guessing.',
+            '4. Plan concrete initial tasks in `docs/plans/queue.md`, and keep `docs/project-map.md` and `docs/plans/queue.md` updated automatically as the project advances.',
+            '5. Summarize what was generated and ask the user what goal or module they want to build first.'
+          ].join('\n');
         } else if (params.name === 'red-blue-audit') {
           text = `Follow AGENTS.md and docs/blueprints/fullstack-core.md to run a Red-Blue adversarial audit on: ${pArgs.target || 'the target module'}. Write exploit/edge-case tests first (Red Team), then fix verified issues and keep regression tests (Blue Team).`;
         } else if (params.name === 'parallel-run') {
