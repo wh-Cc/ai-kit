@@ -502,9 +502,9 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
           const mode = pArgs.mode || 'standard';
           text = [
             `1. Call the MCP tool \`ai_kit_init\` with mode="${mode}" for the current project directory.`,
-            '2. Inspect the real codebase (directory layout, package.json/pom.xml/go.mod/pyproject.toml, entry points, and any existing docs/rules). Preserve valuable existing Mermaid diagrams and business rules.',
-            '3. Populate `docs/project-map.md` with concise, high-signal AI-friendly context: verified build/test/lint commands, module responsibilities, core data flows, strict module boundaries, and high-risk guardrails so future AI sessions perform at peak capability without guessing.',
-            '4. Plan concrete initial tasks in `docs/plans/queue.md`, and keep `docs/project-map.md` and `docs/plans/queue.md` updated automatically as the project advances.',
+            '2. Use MINIMAL CONTEXT to understand the project: inspect only the directory tree, build configs (package.json/pom.xml/go.mod/pyproject.toml), and the first ~80 lines of key entry files (never read whole large files). Preserve valuable existing Mermaid diagrams and business rules.',
+            '3. Populate `docs/project-map.md` (keep <= 180 lines): fill the 5-line TL;DR header summary, the Quick Lookup Index table (routes, auth, DB/migrations, error handling, tests), verified commands, module boundaries, and database rollback guardrails.',
+            '4. Plan concrete initial tasks in `docs/plans/queue.md` (keep <= 100 lines), and keep both `.md` files updated automatically as the project advances.',
             '5. Summarize what was generated and ask the user what goal or module they want to build first.'
           ].join('\n');
         } else if (params.name === 'red-blue-audit') {

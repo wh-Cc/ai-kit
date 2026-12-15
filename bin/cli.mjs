@@ -308,15 +308,21 @@ function buildInitialProjectMap(targetDir, subRepos) {
 
   return `# Project Context & Boundary Map
 
-> Living document maintained automatically by AI as the project advances. Keep high-signal, accurate, and concise.
+> **TL;DR Summary**: \`${path.basename(targetDir)}\` (${stackText}). Living high-signal map (keep <= 180 lines; auto-updated as project advances).
 
-## 1. Overview & Tech Stack
-- **Workspace**: \`${path.basename(targetDir)}\`
-- **Detected Stack**: ${stackText}
-- **Key Commands** (fill/verify from build configs):
-  - Build: \`<command>\`
-  - Test: \`<command>\`
-  - Lint / Typecheck: \`<command>\`
+## Quick Lookup Index (Locate Before Reading)
+| Problem / Area | Primary Entry File(s) | Notes |
+| :--- | :--- | :--- |
+| Routes / API Endpoints | \`<path>\` | Entrypoints & request validation |
+| Auth / Tenant / IDOR | \`<path>\` | Server-side session & role checks |
+| DB Schema / Migrations | \`<path>\` | Forward + rollback SQL required |
+| Global Error Handling | \`<path>\` | Unified error codes & safe responses |
+| Core Business / Tests | \`<path>\` | Key domain logic & test suite |
+
+## 1. Key Commands
+- Build: \`<command>\`
+- Test: \`<command>\`
+- Lint / Typecheck: \`<command>\`
 
 ## 2. Directory & Module Responsibilities
 ${dirText}
@@ -324,9 +330,10 @@ ${polyText}
 ## 3. Core Architecture & Data Flows
 - _Document primary request/data flows and shared API contracts here._
 
-## 4. Module Boundaries & Hard Guardrails
-- **Allowed**: Keep changes scoped to the target module; align shared contracts before cross-layer edits.
-- **Forbidden / High-Risk**: Do not bypass server-side auth/IDOR checks, do not weaken tests to pass, and inspect existing schemas before modifying state machines, billing, or DB migrations.
+## 4. Boundaries & Database Rollback Guardrails
+- **Allowed**: Keep changes scoped to the target module; locate symbols before reading (<=150 lines/chunk).
+- **Database Protection**: Never modify applied migrations; every schema/bulk data change must include an executable **rollback/restore script** (or verified backup). Never run irreversible \`DROP\`/\`TRUNCATE\`/un-scoped \`DELETE\` without explicit approval.
+- **Forbidden**: Do not bypass server-side auth/IDOR checks or weaken tests to pass.
 `;
 }
 

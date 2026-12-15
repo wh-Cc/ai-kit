@@ -58,6 +58,11 @@ test('installGlobal and initProject generate AGENTS.md, CLAUDE.md, blueprint, an
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'AGENTS.md')));
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'CLAUDE.md')));
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'docs/project-map.md')));
+    const mapText = fs.readFileSync(path.join(initialized.targetDir, 'docs/project-map.md'), 'utf8');
+    assert.match(mapText, /TL;DR Summary/);
+    assert.match(mapText, /Quick Lookup Index/);
+    assert.match(mapText, /rollback\/restore script/);
+    assert.ok(mapText.split('\n').length <= 180);
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'docs/blueprints/fullstack-core.md')));
     assert.ok(fs.existsSync(initialized.queuePath));
   } finally {
