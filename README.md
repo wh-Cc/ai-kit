@@ -2,46 +2,65 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A zero-dependency engineering harness for solo developers and small teams: **unlock peak AI capability with high-signal `.md` context, while enforcing strict engineering boundaries.**
+A zero-dependency engineering harness designed around **built-in AI agent tool mechanics**: **senses project breadth & depth, generates atomic high-signal `.md` context, and guides agents to produce clean, agent-friendly code within strict boundaries.**
+
+---
 
 ## What Makes It AI-Friendly
 
-1. **High-Signal Project Map (`docs/project-map.md`)**  
-   Auto-detects tech stack, build/test commands, module responsibilities, and core data flows so any fresh AI session grasps the codebase in seconds.
-2. **Living Docs That Evolve Automatically**  
-   As milestones complete or contracts change, the AI updates `docs/project-map.md` and `docs/plans/queue.md` automatically—no stale templates.
-3. **Hard Boundary Control & Anti-Hallucination**  
-   Enforces module boundaries, contract-first alignment, server-side zero-trust auth/IDOR checks, and atomic concurrency mutations. Never guesses field names or weakens tests to pass.
-4. **Long-Context Drift Prevention (`docs/plans/queue.md`)**  
-   Breaks work into verifiable `- [ ]` tasks with exact handoff checkpoints so any new window can resume seamlessly.
-5. **Scoped Private Memory & Red-Blue Verification**  
-   `~/.ai-kit/memory/` retrieves up to 8 relevant verified rules per task without bloating context; Red-Blue audits turn exploit/edge cases into permanent regression guards.
+1. **Optimized for Built-In Agent Tools**
+   - **Search & Chunk-Read Friendly**: Enforces `Locate-Before-Read` (symbol search first, ≤150-line chunk reads) and strict doc caps (`docs/project-map.md` ≤180 lines, `docs/plans/queue.md` ≤100 lines).
+   - **Subagent & Test-Loop Ready**: `parallel-run` orchestrates Antigravity's native concurrent subagents in isolated workspaces; debugging follows a strict reproduce-first -> trace-root-cause -> regression-guard loop.
+   - **Agent-Friendly Code Output**: Enforces single-responsibility modules, contract-first interfaces, and clear entrypoints so future sessions can search and test effortlessly.
+2. **Project Breadth & Depth Awareness**
+   - **Breadth**: Auto-detects single repos and polyrepo workspaces, generating synced entry files in every sub-repo (with `--git-exclude` for local-only use).
+   - **Depth**: Generates atomic lookup indexes with a **TL;DR Header + Quick Lookup Index** (routes, auth, DB/migrations, error handling, tests) that evolve automatically as the codebase grows.
+3. **Hard Boundaries & Database Rollback Protection**
+   - Never rewrites applied migrations; every schema/bulk change requires an executable **rollback/restore plan** and explicit approval for destructive DDL/DML.
 
 ---
 
-## 2-Step Quick Start
+## Simple Installation
 
-### 1. One-Command Install & MCP Registration
+### Option 1: One-Command Local Install & MCP Registration
 ```bash
+git clone https://github.com/wh-Cc/ai-kit.git && cd ai-kit
 node bin/cli.mjs install standard --lang en
 # Switch MCP display language anytime: ai-kit lang zh | en | bilingual
 ```
-Installs global protocol (`~/.ai-kit/`), Claude Code slash commands, and auto-registers the MCP server in **Antigravity**, **Claude Code**, and **Codex CLI**.
+Installs global rules (`~/.ai-kit/`), Claude Code slash commands, and auto-registers MCP in **Antigravity**, **Claude Code**, and **Codex CLI**.
 
-### 2. Use the 3 Core Workflows in Antigravity
-Type `/mcp:ai-kit:` after refreshing MCP:
-- **`init-project` (Core)**: Scans the codebase and generates/evolves `AGENTS.md`, `docs/project-map.md`, `docs/blueprints/fullstack-core.md`, and `docs/plans/queue.md` (with polyrepo sub-repo detection).
-- **`red-blue-audit`**: Runs adversarial Red-Blue security & concurrency checks on critical modules.
-- **`parallel-run`**: Uses Antigravity's built-in concurrent subagents to build multiple modules in parallel and integrate them.
+### Option 2: Sync Across Agents via Magpie MCP
+If you use **Magpie** to manage MCP servers centrally, add `ai-kit` to Magpie's MCP config to sync it across your agents:
+```json
+{
+  "ai-kit": {
+    "command": "node",
+    "args": ["/path/to/ai-kit/bin/cli.mjs", "mcp"]
+  }
+}
+```
 
 ---
 
-## CLI Reference (Optional)
-```bash
-ai-kit init [dir] [standard|autopilot] [--git-exclude]
-ai-kit lang zh|en|bilingual
-npm test
-```
+## How `init` Works
+
+Run **`/mcp:ai-kit:init-project`** in Antigravity (or `ai-kit init` in terminal):
+
+1. **Minimal-Context Scan**: Inspects only directory tree, build manifests (`package.json`, `pom.xml`, `go.mod`, `pyproject.toml`), sub-repos, and entry headers (~80 lines).
+2. **Generates Atomic Agent Context**:
+   - `AGENTS.md` & `CLAUDE.md`: Engineering protocol, debugging SOP, DB rollback guardrails
+   - `docs/project-map.md`: TL;DR + Quick Lookup Index + module boundaries (≤180 lines)
+   - `docs/blueprints/fullstack-core.md`: Contract-first & zero-trust baseline
+   - `docs/plans/queue.md`: Atomic verifiable task queue (≤100 lines)
+3. **Auto-Evolves**: Updates `docs/project-map.md` and `docs/plans/queue.md` after milestones while preserving valuable Mermaid diagrams and business rules.
+
+---
+
+## 3 Core Workflows (Antigravity `/mcp:ai-kit:`)
+- **`init-project`**: Senses project breadth & depth, generating/evolving atomic AI context and guardrails.
+- **`red-blue-audit`**: Runs adversarial Red-Blue security & concurrency tests on critical modules.
+- **`parallel-run`**: Uses Antigravity's native concurrent subagents to build multiple modules in parallel and integrate them.
 
 ## License
 MIT

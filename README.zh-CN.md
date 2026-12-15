@@ -2,46 +2,65 @@
 
 [English](README.md) | 简体中文
 
-面向独立开发者与小团队的零依赖 AI 编程工程底座：**用高信噪比 `.md` 上下文发挥 AI 最大能力，用硬性边界控制守住工程底线。**
+零依赖的 AI 编程工程底座：**围绕 Agent 内置工具特性设计，自动感知项目深度与广度，生成原子级、高信噪比的 `.md` 上下文，让 AI 发挥最大能力并守住工程边界。**
+
+---
 
 ## 为什么它对 AI 极度友好？
 
-1. **高信噪比项目地图（`docs/project-map.md`）**  
-   自动扫描技术栈、构建/测试命令、目录职责与核心数据流，让任何新会话几秒内看懂全局，不盲人摸象。
-2. **随项目推进自动演进 `.md`**  
-   完成里程碑、新增模块或契约变更时，AI 自动同步更新 `docs/project-map.md` 与 `docs/plans/queue.md`，文档永不过期。
-3. **硬性边界控制、查 Bug 闭环与数据库回滚保护**  
-   明确划清模块禁区、先定位再局部读代码、先复现再追根因；任何数据库 Schema/批量数据变更必须附带可执行回滚/还原脚本，严禁不可逆破坏性操作。
-4. **防长对话漂移（`docs/plans/queue.md`）**  
-   任务自动拆解为可验证的 `- [ ]` 清单并实时记录卡点与入口，长对话或跨窗口随时无缝接力。
-5. **跨项目私有记忆 + 红蓝兜底**  
-   `~/.ai-kit/memory/` 按关键词按需检索（最多 8 条不撑爆上下文），且仅保存经验证的规则；核心模块可用红蓝对抗先写攻击测试再修复。
+1. **贴合 Agent 内置工具特性**
+   - **为搜索与局部读取优化**：强制 `Locate-Before-Read`（先符号检索、再 ≤150 行局部读取）与单文件行数上限（`project-map.md` ≤180 行、`queue.md` ≤100 行），避免大文件撑爆上下文。
+   - **为并发子代理与测试工具优化**：`parallel-run` 直接驱动 Antigravity 原生并发子代理在隔离工作区并行开发；Bug 排查强制“先复现测试 -> 追根因 -> 留回归”。
+   - **产出 Agent 友好型代码**：推动职责单一、契约先行、结构清晰的模块化代码，方便后续会话精准检索与单测验证。
+2. **可感知项目深度与广度，自动生成原子级说明**
+   - **广度感知**：自动识别单仓库或多子仓库工作区（Polyrepo，如前后端双仓库），在各子仓库同步生成独立入口（支持 `--git-exclude` 仅本机生效）。
+   - **深度感知**：生成原子级入口索引与边界地图，顶部自带 **TL;DR 摘要 + 问题定位索引表**（路由、鉴权、DB/迁移、全局异常、核心测试），随项目推进自动演进。
+3. **硬性边界与数据库变更保护**
+   - 严禁修改已执行的历史 migration；每次 Schema 或批量数据变更必须附带**可执行回滚脚本（Down SQL / 备份方案）**，无确认禁止破坏性 DDL/DML。
 
 ---
 
-## 2 步极简上手
+## 极简安装流程
 
-### 1. 一键安装与注册 MCP 服务
+### 方式一：一键安装并自动注册本地 MCP
 ```bash
+git clone https://github.com/wh-Cc/ai-kit.git && cd ai-kit
 node bin/cli.mjs install standard --lang zh
 # 随时切换 MCP 展示语言：ai-kit lang zh | en | bilingual
 ```
-自动完成全局规则安装（`~/.ai-kit/`）、Claude Code 斜杠命令，并自动注册到 **Antigravity**、**Claude Code**、**Codex CLI**。
+自动完成全局规则（`~/.ai-kit/`）、Claude Code 斜杠命令，并自动注册 MCP 到 **Antigravity**、**Claude Code**、**Codex CLI**。
 
-### 2. 在 Antigravity 中使用 3 个核心工作流
-刷新 MCP 服务后，输入 `/mcp:ai-kit:` 即可调用：
-- **`init-project`（核心）**：自动扫描项目、生成并持续维护 `AGENTS.md`、`docs/project-map.md`、`docs/blueprints/fullstack-core.md` 与 `docs/plans/queue.md`（自动识别多子仓库工作区）。
-- **`red-blue-audit`**：对鉴权、扣款、状态机等核心模块做红蓝对抗边界与并发测试。
-- **`parallel-run`**：用 Antigravity 自带并发子代理同时开发多个模块并自动整合。
+### 方式二：通过 Magpie MCP 同步到各 Agent
+如果你使用 **Magpie** 统一管理 MCP 服务，可直接将 `ai-kit` 加入 Magpie 的 MCP 配置中，一键同步分发到各 Agent 共用：
+```json
+{
+  "ai-kit": {
+    "command": "node",
+    "args": ["/你的路径/ai-kit/bin/cli.mjs", "mcp"]
+  }
+}
+```
 
 ---
 
-## 常用 CLI（可选）
-```bash
-ai-kit init [dir] [standard|autopilot] [--git-exclude]  # 初始化项目（支持多子仓库本地排除）
-ai-kit lang zh|en|bilingual                             # 切换 MCP 说明语言
-npm test                                                # 运行内置测试
-```
+## `init` 工作流程（核心）
+
+在 Antigravity 中输入 **`/mcp:ai-kit:init-project`**（或终端执行 `ai-kit init`），AI 会按以下闭环工作：
+
+1. **最小上下文探测**：仅扫描目录树、构建配置（`package.json` / `pom.xml` / `go.mod` / `pyproject.toml`）、多子仓库及入口前 ~80 行，不盲读大文件。
+2. **生成原子级 Agent 上下文文件**：
+   - `AGENTS.md` / `CLAUDE.md`：工程协议、查代码与 Bug 根因排查 SOP、数据库回滚保护
+   - `docs/project-map.md`：TL;DR 摘要 + 问题定位索引表 + 模块职责与硬性边界（≤180 行）
+   - `docs/blueprints/fullstack-core.md`：契约优先与服务端零信任安全基线
+   - `docs/plans/queue.md`：可验证的原子任务队列（≤100 行）
+3. **随项目推进持续演进**：每完成里程碑或接口/结构变更，自动同步更新 `docs/project-map.md` 与 `docs/plans/queue.md`（无损保留原有 Mermaid 架构图与业务规则）。
+
+---
+
+## 3 个核心工作流（Antigravity `/mcp:ai-kit:`）
+- **`init-project`**：智能扫描项目深度与广度，生成并持续维护原子级 AI 上下文与边界文档。
+- **`red-blue-audit`**：对鉴权、扣款、状态机等核心模块做红蓝对抗边界与并发测试。
+- **`parallel-run`**：用 Antigravity 自带并发子代理同时开发多个模块并自动整合。
 
 ## 开源协议
 MIT
