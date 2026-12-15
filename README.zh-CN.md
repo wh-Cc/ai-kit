@@ -16,9 +16,15 @@
 ### 1. 一键安装与注册 MCP 服务
 在 `ai-kit` 仓库目录执行**一条命令**即可完成全部配置：
 ```bash
-node bin/cli.mjs install standard
-# 或使用 autopilot 模式（队列任务端到端自动执行，仅关键高风险节点暂停）：
-# node bin/cli.mjs install autopilot
+node bin/cli.mjs install standard --lang zh
+# 可选模式：standard | autopilot
+# 可选展示语言：--lang zh（中文，默认）| --lang en（英文）| --lang bilingual（中英双语）
+```
+安装后也可随时切换 MCP 工具说明的展示语言（重启 AI 客户端生效）：
+```bash
+ai-kit lang zh         # 中文展示
+ai-kit lang en         # 英文展示
+ai-kit lang bilingual  # 中英双语展示
 ```
 这一条命令会自动完成：
 - 初始化 `~/.ai-kit/`：`AGENTS.md`、`blueprints/fullstack-core.md`、`bin/memory.mjs` 与 `memory/*.jsonl`

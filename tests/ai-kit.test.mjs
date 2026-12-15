@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { addMemory, queryMemory, removeMemory } from '../src/core/memory.mjs';
-import { installGlobal, initProject, registerMcpClients } from '../bin/cli.mjs';
+import { installGlobal, initProject, registerMcpClients, setDisplayLang } from '../bin/cli.mjs';
 import { createMcpHandler } from '../src/core/mcp.mjs';
 
 test('memory pollution gate blocks unverified writes and accepts verified entries', () => {
@@ -176,6 +176,29 @@ test('registerMcpClients registers ai-kit idempotently without clobbering existi
 
     const codexText = fs.readFileSync(codexToml, 'utf8');
     assert.equal(codexText.match(/\[mcp_servers\.ai-kit\]/g)?.length, 1);
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('MCP tools support zh, en, and bilingual display languages', async () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-lang-'));
+  try {
+    const installed = installGlobal('standard', { homeDir: tmpHome, lang: 'en', skipMcpRegister: true });
+    assert.equal(installed.lang, 'en');
+
+    const enHandler = createMcpHandler({ homeKitDir: installed.homeKit });
+    const enTools = await enHandler({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    assert.match(enTools.result.tools[0].description, /^Initialize AI-Kit/);
+
+    setDisplayLang('bilingual', { homeDir: tmpHome });
+    const biHandler = createMcpHandler({ homeKitDir: installed.homeKit });
+    const biTools = await biHandler({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+    assert.match(biTools.result.tools[0].description, /初始化 AI-Kit.*\(Initialize AI-Kit/);
+
+    const zhHandler = createMcpHandler({ homeKitDir: installed.homeKit, lang: 'zh' });
+    const zhTools = await zhHandler({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
+    assert.match(zhTools.result.tools[0].description, /^在目标项目目录初始化/);
   } finally {
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }

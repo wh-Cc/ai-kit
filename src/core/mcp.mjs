@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,35 @@ import { createTaskWorktree, cleanupTaskWorktree } from './worktree.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const SUPPORTED_PROTOCOL_VERSION = '2024-11-05';
+export const VALID_LANGS = ['zh', 'en', 'bilingual'];
+
+/**
+ * Resolve display language from explicit arg, env AI_KIT_LANG, or ~/.ai-kit/config.json.
+ */
+export function resolveDisplayLang({ lang, homeKitDir } = {}) {
+  if (lang && VALID_LANGS.includes(lang)) return lang;
+  const envLang = process.env.AI_KIT_LANG;
+  if (envLang && VALID_LANGS.includes(envLang)) return envLang;
+
+  const kitDir = homeKitDir || process.env.AI_KIT_HOME_DIR || path.join(os.homedir(), '.ai-kit');
+  const configPath = path.join(kitDir, 'config.json');
+  if (fs.existsSync(configPath)) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      if (cfg.lang && VALID_LANGS.includes(cfg.lang)) return cfg.lang;
+    } catch {
+      // Ignore malformed config and fall back to default
+    }
+  }
+  return 'zh';
+}
+
+function pickText(entry, lang) {
+  if (typeof entry === 'string') return entry;
+  if (lang === 'en') return entry.en;
+  if (lang === 'bilingual') return `${entry.zh} (${entry.en})`;
+  return entry.zh;
+}
 
 function readPackageFile(relPath) {
   const fullPath = path.join(ROOT_DIR, relPath);
@@ -17,179 +47,265 @@ function readPackageFile(relPath) {
   return fs.readFileSync(fullPath, 'utf8');
 }
 
-const TOOLS = [
+const TOOL_DEFS = [
   {
     name: 'ai_kit_init',
-    description:
-      'Initialize AI-Kit engineering harness (AGENTS.md, CLAUDE.md, docs/blueprints/fullstack-core.md, docs/plans/queue.md) in a target project directory.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        projectDir: {
-          type: 'string',
-          description: 'Absolute path to the target project directory (defaults to current working directory).'
-        },
-        mode: {
-          type: 'string',
-          enum: ['standard', 'autopilot'],
-          description: 'Execution mode: standard (confirm major changes) or autopilot (end-to-end execution).'
+    description: {
+      zh: '在目标项目目录初始化 AI-Kit 工程规范（生成 AGENTS.md、CLAUDE.md、docs/blueprints/fullstack-core.md 和 docs/plans/queue.md）。',
+      en: 'Initialize AI-Kit engineering harness (AGENTS.md, CLAUDE.md, docs/blueprints/fullstack-core.md, docs/plans/queue.md) in a target project directory.'
+    },
+    properties: {
+      projectDir: {
+        type: 'string',
+        description: {
+          zh: '目标项目目录的绝对路径（默认当前工作目录）。',
+          en: 'Absolute path to the target project directory (defaults to current working directory).'
+        }
+      },
+      mode: {
+        type: 'string',
+        enum: ['standard', 'autopilot'],
+        description: {
+          zh: '执行模式：standard（重大变更前确认）或 autopilot（队列任务端到端自动执行）。',
+          en: 'Execution mode: standard (confirm major changes) or autopilot (end-to-end execution).'
         }
       }
     }
   },
   {
     name: 'ai_kit_memory_query',
-    description:
-      'Query personal private memories (~/.ai-kit/memory/) using keyword and synonym matching.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'Search keywords or problem description.' },
-        limit: { type: 'number', description: 'Maximum number of matched entries (default 8).' }
+    description: {
+      zh: '通过关键词与同义词检索个人私有记忆（~/.ai-kit/memory/）。',
+      en: 'Query personal private memories (~/.ai-kit/memory/) using keyword and synonym matching.'
+    },
+    properties: {
+      query: {
+        type: 'string',
+        description: { zh: '搜索关键词或问题描述。', en: 'Search keywords or problem description.' }
       },
-      required: ['query']
-    }
+      limit: {
+        type: 'number',
+        description: { zh: '最多返回条数（默认 8）。', en: 'Maximum number of matched entries (default 8).' }
+      }
+    },
+    required: ['query']
   },
   {
     name: 'ai_kit_memory_add',
-    description:
-      'Save a verified rule into personal private memory (~/.ai-kit/memory/). Enforces pollution gate: verified must be true.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        type: { type: 'string', enum: ['pitfall', 'domain', 'style'], description: 'Memory store category.' },
-        topic: { type: 'string', description: 'Unique kebab-case topic identifier.' },
-        tags: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Keywords/tags for retrieval.'
-        },
-        rule: { type: 'string', description: 'Concise transferable rule (15-240 chars).' },
-        verified: { type: 'boolean', description: 'Must be true (verified by tests, Red-Blue audit, or user approval).' }
+    description: {
+      zh: '将经过验证的规则保存到个人私有记忆（~/.ai-kit/memory/）。启用防污染门禁：verified 必须为 true。',
+      en: 'Save a verified rule into personal private memory (~/.ai-kit/memory/). Enforces pollution gate: verified must be true.'
+    },
+    properties: {
+      type: {
+        type: 'string',
+        enum: ['pitfall', 'domain', 'style'],
+        description: { zh: '记忆分类：pitfall（踩坑）、domain（业务规则）、style（个人习惯）。', en: 'Memory store category.' }
       },
-      required: ['type', 'topic', 'rule', 'verified']
-    }
+      topic: {
+        type: 'string',
+        description: { zh: '唯一的短横线主题标识（如 atomic-credit）。', en: 'Unique kebab-case topic identifier.' }
+      },
+      tags: {
+        type: 'array',
+        items: { type: 'string' },
+        description: { zh: '用于检索的关键词标签列表。', en: 'Keywords/tags for retrieval.' }
+      },
+      rule: {
+        type: 'string',
+        description: { zh: '精炼可复用的规则内容（15-240 字符）。', en: 'Concise transferable rule (15-240 chars).' }
+      },
+      verified: {
+        type: 'boolean',
+        description: { zh: '必须为 true（经测试、红蓝审计或用户明确确认）。', en: 'Must be true (verified by tests, Red-Blue audit, or user approval).' }
+      }
+    },
+    required: ['type', 'topic', 'rule', 'verified']
   },
   {
     name: 'ai_kit_memory_list',
-    description: 'List all entries in personal private memory (~/.ai-kit/memory/).',
-    inputSchema: {
-      type: 'object',
-      properties: {}
-    }
+    description: {
+      zh: '列出个人私有记忆库（~/.ai-kit/memory/）中的所有条目。',
+      en: 'List all entries in personal private memory (~/.ai-kit/memory/).'
+    },
+    properties: {}
   },
   {
     name: 'ai_kit_memory_remove',
-    description: 'Remove personal private memory entries matching a topic.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        topic: { type: 'string', description: 'Exact topic identifier to remove.' }
-      },
-      required: ['topic']
-    }
+    description: {
+      zh: '按 topic 删除个人私有记忆库中的对应条目。',
+      en: 'Remove personal private memory entries matching a topic.'
+    },
+    properties: {
+      topic: {
+        type: 'string',
+        description: { zh: '要删除的精确 topic 标识。', en: 'Exact topic identifier to remove.' }
+      }
+    },
+    required: ['topic']
   },
   {
     name: 'ai_kit_worktree_add',
-    description:
-      'Create an isolated git worktree and a scoped task card (docs/plans/<task>.md) for parallel development.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        repoDir: { type: 'string', description: 'Absolute path to the git repository root (defaults to cwd).' },
-        taskName: { type: 'string', description: 'Short task name (e.g., billing-service).' }
+    description: {
+      zh: '为并行开发创建隔离的 git worktree 与作用域任务卡（docs/plans/<task>.md）。',
+      en: 'Create an isolated git worktree and a scoped task card (docs/plans/<task>.md) for parallel development.'
+    },
+    properties: {
+      repoDir: {
+        type: 'string',
+        description: { zh: 'Git 仓库根目录绝对路径（默认当前工作目录）。', en: 'Absolute path to the git repository root (defaults to cwd).' }
       },
-      required: ['taskName']
-    }
+      taskName: {
+        type: 'string',
+        description: { zh: '简短的任务名称（如 billing-service）。', en: 'Short task name (e.g., billing-service).' }
+      }
+    },
+    required: ['taskName']
   },
   {
     name: 'ai_kit_worktree_remove',
-    description: 'Remove a git worktree and optionally delete its feature branch.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        repoDir: { type: 'string', description: 'Absolute path to the main git repository root (defaults to cwd).' },
-        worktreeDir: { type: 'string', description: 'Path to the worktree directory to remove.' },
-        branch: { type: 'string', description: 'Optional branch name to delete (e.g., feat/billing-service).' }
+    description: {
+      zh: '清理指定的 git worktree 并可选删除对应的特性分支。',
+      en: 'Remove a git worktree and optionally delete its feature branch.'
+    },
+    properties: {
+      repoDir: {
+        type: 'string',
+        description: { zh: '主 Git 仓库根目录绝对路径（默认当前工作目录）。', en: 'Absolute path to the main git repository root (defaults to cwd).' }
       },
-      required: ['worktreeDir']
-    }
+      worktreeDir: {
+        type: 'string',
+        description: { zh: '要移除的 worktree 目录路径。', en: 'Path to the worktree directory to remove.' }
+      },
+      branch: {
+        type: 'string',
+        description: { zh: '可选：要一并删除的分支名（如 feat/billing-service）。', en: 'Optional branch name to delete (e.g., feat/billing-service).' }
+      }
+    },
+    required: ['worktreeDir']
   },
   {
     name: 'ai_kit_help',
-    description: 'Return the complete AI-Kit user guide and tool documentation.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        lang: {
-          type: 'string',
-          enum: ['zh', 'en'],
-          description: 'Documentation language: zh (Simplified Chinese) or en (English). Defaults to zh.'
-        }
+    description: {
+      zh: '返回 AI-Kit 完整使用指南与 MCP 工具说明文档。',
+      en: 'Return the complete AI-Kit user guide and tool documentation.'
+    },
+    properties: {
+      lang: {
+        type: 'string',
+        enum: ['zh', 'en'],
+        description: { zh: '文档语言：zh（简体中文）或 en（英文），默认使用当前配置语言。', en: 'Documentation language: zh (Simplified Chinese) or en (English).' }
       }
     }
   }
 ];
 
-const RESOURCES = [
+const RESOURCE_DEFS = [
   {
     uri: 'ai-kit://docs/guide-zh',
-    name: 'AI-Kit 中文使用指南',
-    description: 'AI-Kit 完整中文安装、MCP 工具、斜杠命令与日常工作流说明',
+    name: { zh: 'AI-Kit 中文使用指南', en: 'AI-Kit Chinese Guide' },
+    description: { zh: 'AI-Kit 完整中文安装、MCP 工具、斜杠命令与日常工作流说明', en: 'Complete Chinese documentation for AI-Kit' },
     mimeType: 'text/markdown',
     file: 'README.zh-CN.md'
   },
   {
     uri: 'ai-kit://docs/guide-en',
-    name: 'AI-Kit English Guide',
-    description: 'Complete English documentation for AI-Kit CLI, MCP server, and workflows',
+    name: { zh: 'AI-Kit 英文使用指南', en: 'AI-Kit English Guide' },
+    description: { zh: 'AI-Kit 英文安装、MCP 服务与工作流文档', en: 'Complete English documentation for AI-Kit CLI, MCP server, and workflows' },
     mimeType: 'text/markdown',
     file: 'README.md'
   },
   {
     uri: 'ai-kit://rules/global',
-    name: 'AI-Kit Global Engineering Protocol',
-    description: 'Vendor-neutral engineering & multilingual interaction rules',
+    name: { zh: 'AI-Kit 全局工程协议', en: 'AI-Kit Global Engineering Protocol' },
+    description: { zh: '跨工具工程规范与多语言交互协议', en: 'Vendor-neutral engineering & multilingual interaction rules' },
     mimeType: 'text/markdown',
     file: 'src/rules/global.md'
   },
   {
     uri: 'ai-kit://blueprints/fullstack-core',
-    name: 'Fullstack Core Blueprint',
-    description: 'Contract-first, zero-trust auth, atomic mutations, and UI state baseline',
+    name: { zh: 'Fullstack Core 全栈蓝图', en: 'Fullstack Core Blueprint' },
+    description: { zh: '契约优先、零信任服务端鉴权、原子并发变更与 UI 状态基线', en: 'Contract-first, zero-trust auth, atomic mutations, and UI state baseline' },
     mimeType: 'text/markdown',
     file: 'src/blueprints/fullstack-core.md'
   }
 ];
 
-const PROMPTS = [
+const PROMPT_DEFS = [
   {
     name: 'init-project',
-    description: 'Initialize AI-Kit engineering harness in the current project',
+    description: { zh: '在当前项目初始化 AI-Kit 工程规范', en: 'Initialize AI-Kit engineering harness in the current project' },
     arguments: [
-      { name: 'mode', description: 'standard or autopilot (default: standard)', required: false }
+      {
+        name: 'mode',
+        description: { zh: 'standard 或 autopilot（默认 standard）', en: 'standard or autopilot (default: standard)' },
+        required: false
+      }
     ]
   },
   {
     name: 'red-blue-audit',
-    description: 'Run Red-Blue adversarial verification on a module or endpoint',
+    description: { zh: '对指定模块或接口执行红蓝对抗安全与边界审计', en: 'Run Red-Blue adversarial verification on a module or endpoint' },
     arguments: [
-      { name: 'target', description: 'Target module, API endpoint, or feature', required: true }
+      {
+        name: 'target',
+        description: { zh: '目标模块、接口或功能名称', en: 'Target module, API endpoint, or feature' },
+        required: true
+      }
     ]
   },
   {
     name: 'parallel-worktree',
-    description: 'Spin up an isolated git worktree and task card for parallel work',
+    description: { zh: '创建隔离的 git worktree 与任务卡用于并行开发', en: 'Spin up an isolated git worktree and task card for parallel work' },
     arguments: [
-      { name: 'taskName', description: 'Short kebab-case task name', required: true }
+      {
+        name: 'taskName',
+        description: { zh: '简短的短横线任务名', en: 'Short kebab-case task name' },
+        required: true
+      }
     ]
   }
 ];
 
+function localizeTools(lang) {
+  return TOOL_DEFS.map(tool => {
+    const properties = {};
+    for (const [key, prop] of Object.entries(tool.properties)) {
+      properties[key] = { ...prop, description: pickText(prop.description, lang) };
+    }
+    const schema = { type: 'object', properties };
+    if (tool.required) schema.required = tool.required;
+    return {
+      name: tool.name,
+      description: pickText(tool.description, lang),
+      inputSchema: schema
+    };
+  });
+}
+
+function localizeResources(lang) {
+  return RESOURCE_DEFS.map(r => ({
+    uri: r.uri,
+    name: pickText(r.name, lang),
+    description: pickText(r.description, lang),
+    mimeType: r.mimeType
+  }));
+}
+
+function localizePrompts(lang) {
+  return PROMPT_DEFS.map(p => ({
+    name: p.name,
+    description: pickText(p.description, lang),
+    arguments: p.arguments.map(a => ({ ...a, description: pickText(a.description, lang) }))
+  }));
+}
+
 /**
  * Create a stateless MCP JSON-RPC request handler for AI-Kit.
  */
-export function createMcpHandler({ initProject, memoryDir } = {}) {
+export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = {}) {
+  const displayLang = resolveDisplayLang({ lang, homeKitDir });
+
   async function handleToolCall(name, args = {}) {
     if (name === 'ai_kit_init') {
       if (typeof initProject !== 'function') {
@@ -262,7 +378,8 @@ export function createMcpHandler({ initProject, memoryDir } = {}) {
     }
 
     if (name === 'ai_kit_help') {
-      const file = args.lang === 'en' ? 'README.md' : 'README.zh-CN.md';
+      const helpLang = args.lang || (displayLang === 'en' ? 'en' : 'zh');
+      const file = helpLang === 'en' ? 'README.md' : 'README.zh-CN.md';
       return { content: [{ type: 'text', text: readPackageFile(file) }] };
     }
 
@@ -306,7 +423,7 @@ export function createMcpHandler({ initProject, memoryDir } = {}) {
       }
 
       if (method === 'tools/list') {
-        return { jsonrpc: '2.0', id, result: { tools: TOOLS } };
+        return { jsonrpc: '2.0', id, result: { tools: localizeTools(displayLang) } };
       }
 
       if (method === 'tools/call') {
@@ -329,19 +446,12 @@ export function createMcpHandler({ initProject, memoryDir } = {}) {
         return {
           jsonrpc: '2.0',
           id,
-          result: {
-            resources: RESOURCES.map(({ uri, name, description, mimeType }) => ({
-              uri,
-              name,
-              description,
-              mimeType
-            }))
-          }
+          result: { resources: localizeResources(displayLang) }
         };
       }
 
       if (method === 'resources/read') {
-        const res = RESOURCES.find(r => r.uri === params.uri);
+        const res = RESOURCE_DEFS.find(r => r.uri === params.uri);
         if (!res) {
           return {
             jsonrpc: '2.0',
@@ -359,7 +469,7 @@ export function createMcpHandler({ initProject, memoryDir } = {}) {
       }
 
       if (method === 'prompts/list') {
-        return { jsonrpc: '2.0', id, result: { prompts: PROMPTS } };
+        return { jsonrpc: '2.0', id, result: { prompts: localizePrompts(displayLang) } };
       }
 
       if (method === 'prompts/get') {

@@ -5,7 +5,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { ensureStore, addMemory, queryMemory, readAllMemories, removeMemory } from '../src/core/memory.mjs';
 import { createTaskWorktree, cleanupTaskWorktree } from '../src/core/worktree.mjs';
-import { startMcpStdioServer } from '../src/core/mcp.mjs';
+import { startMcpStdioServer, VALID_LANGS, resolveDisplayLang } from '../src/core/mcp.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = fileURLToPath(import.meta.url);
@@ -165,12 +165,13 @@ export function installGlobal(mode = 'standard', options = {}) {
     path.join(homeKit, 'blueprints/fullstack-core.md')
   );
 
+  const lang = VALID_LANGS.includes(options.lang) ? options.lang : resolveDisplayLang({ homeKitDir: homeKit });
   const baseRule = fs.readFileSync(path.join(SRC_DIR, 'rules/global.md'), 'utf8').trim();
   const compiled = `${baseRule}\n\n${MODE_BLOCKS[safeMode]}\n`;
   fs.writeFileSync(path.join(homeKit, 'AGENTS.md'), compiled, 'utf8');
   fs.writeFileSync(
     path.join(homeKit, 'config.json'),
-    JSON.stringify({ mode: safeMode, updatedAt: new Date().toISOString() }, null, 2) + '\n',
+    JSON.stringify({ mode: safeMode, lang, updatedAt: new Date().toISOString() }, null, 2) + '\n',
     'utf8'
   );
 
@@ -206,10 +207,49 @@ export function installGlobal(mode = 'standard', options = {}) {
   return {
     homeKit,
     mode: safeMode,
+    lang,
     claudeCommandsDir: claudeResult.claudeCommandsDir,
     commands: claudeResult.commands,
     mcpClients
   };
+}
+
+export function setDisplayLang(lang, options = {}) {
+  if (!VALID_LANGS.includes(lang)) {
+    throw new Error(`Invalid language "${lang}". Valid options: ${VALID_LANGS.join(', ')}`);
+  }
+  const homeKit = getHomeKitDir(options.homeDir);
+  fs.mkdirSync(homeKit, { recursive: true });
+  const configPath = path.join(homeKit, 'config.json');
+  let config = { mode: 'standard' };
+  if (fs.existsSync(configPath)) {
+    try {
+      config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    } catch {
+      // Reset malformed config
+    }
+  }
+  config.lang = lang;
+  config.updatedAt = new Date().toISOString();
+  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', 'utf8');
+  return { configPath, lang };
+}
+
+function parseFlagAndPositionals(args, flagName) {
+  const positionals = [];
+  let flagValue;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === `--${flagName}` && i + 1 < args.length) {
+      flagValue = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith(`--${flagName}=`)) {
+      flagValue = arg.slice(flagName.length + 3);
+    } else {
+      positionals.push(arg);
+    }
+  }
+  return { flagValue, positionals };
 }
 
 export function initProject(targetDir = process.cwd(), mode = 'standard', options = {}) {
@@ -248,14 +288,23 @@ export function runCli(argv = process.argv.slice(2)) {
   const [cmd, ...rest] = argv;
 
   if (cmd === 'install') {
-    const res = installGlobal(rest[0] || 'standard');
-    console.log(`AI-Kit installed at ${res.homeKit} (mode: ${res.mode})`);
+    const { flagValue: lang, positionals } = parseFlagAndPositionals(rest, 'lang');
+    const res = installGlobal(positionals[0] || 'standard', { lang });
+    console.log(`AI-Kit installed at ${res.homeKit} (mode: ${res.mode}, lang: ${res.lang})`);
     console.log(`Claude Code slash commands installed at ${res.claudeCommandsDir}: ${res.commands.map(f => '/' + f.replace(/\.md$/, '')).join(', ')}`);
     if (res.mcpClients.length > 0) {
       console.log(`MCP server registered in: ${res.mcpClients.map(c => `${c.client} (${c.configPath})`).join(', ')}`);
     }
   } else if (cmd === 'mcp') {
-    startMcpStdioServer({ initProject });
+    const { flagValue: lang } = parseFlagAndPositionals(rest, 'lang');
+    startMcpStdioServer({ initProject, lang });
+  } else if (cmd === 'lang') {
+    const target = rest[0];
+    if (!target) {
+      console.log(JSON.stringify({ lang: resolveDisplayLang() }, null, 2));
+    } else {
+      console.log(JSON.stringify(setDisplayLang(target), null, 2));
+    }
   } else if (cmd === 'register-mcp') {
     const clients = registerMcpClients();
     console.log(JSON.stringify({ registered: clients }, null, 2));
@@ -289,7 +338,7 @@ export function runCli(argv = process.argv.slice(2)) {
       process.exitCode = 1;
     }
   } else {
-    console.log('Usage: ai-kit <install [standard|autopilot] | mcp | register-mcp | init [dir] | memory <list|query|add|remove> | wt <add|remove>>');
+    console.log('Usage: ai-kit <install [standard|autopilot] [--lang zh|en|bilingual] | lang [zh|en|bilingual] | mcp [--lang ...] | register-mcp | init [dir] | memory <list|query|add|remove> | wt <add|remove>>');
   }
 }
 

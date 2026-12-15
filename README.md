@@ -16,9 +16,15 @@ A zero-dependency, vendor-neutral engineering harness for solo developers and sm
 ### 1. One-Command Install & MCP Registration
 Run a single command inside the `ai-kit` directory:
 ```bash
-node bin/cli.mjs install standard
-# Or use autopilot mode for autonomous multi-step execution:
-# node bin/cli.mjs install autopilot
+node bin/cli.mjs install standard --lang en
+# Modes: standard | autopilot
+# Display languages for MCP tools/docs: --lang zh | --lang en | --lang bilingual
+```
+Switch MCP display language anytime (takes effect after restarting your AI client):
+```bash
+ai-kit lang en
+ai-kit lang zh
+ai-kit lang bilingual
 ```
 This single command automatically:
 - Initializes `~/.ai-kit/` (`AGENTS.md`, `blueprints/fullstack-core.md`, `bin/memory.mjs`, and `memory/*.jsonl`)
