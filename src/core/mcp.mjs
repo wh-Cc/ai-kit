@@ -5,6 +5,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { addMemory, queryMemory, readAllMemories, removeMemory } from './memory.mjs';
 import { createTaskWorktree, cleanupTaskWorktree } from './worktree.mjs';
+import { checkProjectDocs } from './checker.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '../..');
@@ -73,8 +74,40 @@ const TOOL_DEFS = [
       gitExclude: {
         type: 'boolean',
         description: {
-          zh: '多子仓库场景下，是否把生成文件加入各子仓库的 .git/info/exclude（仅本机使用，不提交到团队 Git，默认 false）。',
-          en: 'In polyrepo workspaces, add generated files to each sub-repo .git/info/exclude for local-only use (default false).'
+          zh: '多子仓库场景下，是否把子仓库指针写入 .git/info/exclude（pointer-excluded 策略默认 true）。',
+          en: 'In polyrepo workspaces, add sub-repo pointers to .git/info/exclude (defaults to true in pointer-excluded).'
+        }
+      },
+      subRepoStrategy: {
+        type: 'string',
+        enum: ['root-only', 'pointer-excluded', 'full-sync'],
+        description: {
+          zh: '多子仓库初始化策略：root-only（默认，仅在根目录生成，不污染子仓库）、pointer-excluded（子仓库仅放指针并自动 git exclude）、full-sync（同步完整模板）。',
+          en: 'Polyrepo strategy: root-only (default, zero sub-repo pollution), pointer-excluded, or full-sync.'
+        }
+      },
+      lang: {
+        type: 'string',
+        enum: ['zh', 'en'],
+        description: {
+          zh: '蓝图与说明语言（默认跟随全局配置）。',
+          en: 'Blueprint language (defaults to global display language).'
+        }
+      }
+    }
+  },
+  {
+    name: 'ai_kit_check',
+    description: {
+      zh: '对项目 AI-Kit 文档执行静态体检：检查行数门禁（project-map<=180, queue<=100）、失效路径链接、未填占位符与子仓库 Git 污染。',
+      en: 'Run static health checks on AI-Kit docs: line limits, broken links, unfilled placeholders, and sub-repo git pollution.'
+    },
+    properties: {
+      projectDir: {
+        type: 'string',
+        description: {
+          zh: '项目根目录绝对路径（默认当前工作目录）。',
+          en: 'Absolute path to the project directory (defaults to current working directory).'
         }
       }
     }
@@ -332,7 +365,12 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
       }
       const targetDir = args.projectDir ? path.resolve(args.projectDir) : process.cwd();
       const mode = args.mode === 'autopilot' ? 'autopilot' : 'standard';
-      const opts = memoryDir ? { memoryDir, gitExclude: Boolean(args.gitExclude) } : { gitExclude: Boolean(args.gitExclude) };
+      const opts = {
+        ...(memoryDir ? { memoryDir } : {}),
+        ...(args.gitExclude !== undefined ? { gitExclude: Boolean(args.gitExclude) } : {}),
+        ...(args.subRepoStrategy ? { subRepoStrategy: args.subRepoStrategy } : {}),
+        ...(args.lang ? { lang: args.lang } : {})
+      };
       const res = initProject(targetDir, mode, opts);
       return {
         content: [
@@ -344,7 +382,12 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
                 targetDir: res.targetDir,
                 queuePath: res.queuePath,
                 projectMapPath: res.projectMapPath,
+                subRepoStrategy: res.subRepoStrategy,
                 subRepos: res.subRepos || [],
+                skippedSubRepos: res.skippedSubRepos || [],
+                excludedPaths: res.excludedPaths || [],
+                discoveredLegacyDocs: res.discoveredLegacyDocs || [],
+                detectedStacks: res.detectedStacks || [],
                 generated: [
                   'AGENTS.md',
                   'CLAUDE.md',
@@ -359,6 +402,12 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
           }
         ]
       };
+    }
+
+    if (name === 'ai_kit_check') {
+      const targetDir = args.projectDir ? path.resolve(args.projectDir) : process.cwd();
+      const report = checkProjectDocs(targetDir);
+      return { content: [{ type: 'text', text: JSON.stringify(report, null, 2) }] };
     }
 
     if (name === 'ai_kit_memory_query') {
@@ -502,7 +551,7 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
           const mode = pArgs.mode || 'standard';
           text = [
             `1. Call the MCP tool \`ai_kit_init\` with mode="${mode}" for the current project directory.`,
-            '2. Use MINIMAL CONTEXT to understand the project: inspect only the directory tree, build configs (package.json/pom.xml/go.mod/pyproject.toml), and the first ~80 lines of key entry files (never read whole large files). Preserve valuable existing Mermaid diagrams and business rules.',
+            '2. Review `discoveredLegacyDocs` and `detectedStacks` from the tool output. Use MINIMAL CONTEXT to understand the project: inspect only the directory tree, build configs, discovered legacy docs (rules/aiDoc), and the first ~80 lines of key entry files. Preserve valuable existing Mermaid diagrams, business rules, and framework conventions.',
             '3. Populate `docs/project-map.md` (keep <= 180 lines): fill the 5-line TL;DR header summary, the Quick Lookup Index table (routes, auth, DB/migrations, error handling, tests), verified commands, module boundaries, and database rollback guardrails.',
             '4. Plan concrete initial tasks in `docs/plans/queue.md` (keep <= 100 lines), and keep both `.md` files updated automatically as the project advances.',
             '5. Summarize what was generated and ask the user what goal or module they want to build first.'

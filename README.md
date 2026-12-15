@@ -13,8 +13,8 @@ A zero-dependency engineering harness designed around **built-in AI agent tool m
    - **Subagent & Test-Loop Ready**: `parallel-run` orchestrates Antigravity's native concurrent subagents in isolated workspaces; debugging follows a strict reproduce-first -> trace-root-cause -> regression-guard loop.
    - **Agent-Friendly Code Output**: Enforces single-responsibility modules, contract-first interfaces, and clear entrypoints so future sessions can search and test effortlessly.
 2. **Project Breadth & Depth Awareness**
-   - **Breadth**: Auto-detects single repos and polyrepo workspaces, generating synced entry files in every sub-repo (with `--git-exclude` for local-only use).
-   - **Depth**: Generates atomic lookup indexes with a **TL;DR Header + Quick Lookup Index** (routes, auth, DB/migrations, error handling, tests) that evolve automatically as the codebase grows.
+   - **Breadth**: Auto-detects polyrepo workspaces with a clean `root-only` default (plus `pointer-excluded` / `full-sync`), marker-based lossless `AGENTS.md` upgrades, and legacy doc discovery.
+   - **Depth**: Detects tech stacks (Spring Boot/RuoYi, DM8, Vue 3, etc.) to render adaptive blueprints and a **TL;DR + Quick Lookup Index**, backed by `ai_kit_check` static health checks.
 3. **Hard Boundaries & Database Rollback Protection**
    - Never rewrites applied migrations; every schema/bulk change requires an executable **rollback/restore plan** and explicit approval for destructive DDL/DML.
 4. **Init Once, Auto-Run Forever (`standard` / `autopilot` Modes)**

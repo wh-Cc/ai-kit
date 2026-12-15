@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { ensureStore, addMemory, queryMemory, readAllMemories, removeMemory } from '../src/core/memory.mjs';
 import { createTaskWorktree, cleanupTaskWorktree } from '../src/core/worktree.mjs';
 import { startMcpStdioServer, VALID_LANGS, resolveDisplayLang } from '../src/core/mcp.mjs';
+import { detectTechStack, renderAdaptiveBlueprint } from '../src/core/blueprint.mjs';
+import { checkProjectDocs } from '../src/core/checker.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = fileURLToPath(import.meta.url);
@@ -300,15 +302,70 @@ function detectProjectSignals(dir) {
   return { stacks, topDirs };
 }
 
-function buildInitialProjectMap(targetDir, subRepos) {
+const PROTOCOL_START = '<!-- ai-kit:protocol:start -->';
+const PROTOCOL_END = '<!-- ai-kit:protocol:end -->';
+const VALID_SUB_REPO_STRATEGIES = ['root-only', 'pointer-excluded', 'full-sync'];
+
+function mergeAgentsWithMarkers(agentsPath, protocolBody) {
+  const block = `${PROTOCOL_START}\n${protocolBody.trim()}\n${PROTOCOL_END}`;
+  if (!fs.existsSync(agentsPath)) {
+    fs.writeFileSync(
+      agentsPath,
+      `${block}\n\n<!-- Project-specific rules below are preserved across ai-kit upgrades -->\n`,
+      'utf8'
+    );
+    return;
+  }
+
+  const existing = fs.readFileSync(agentsPath, 'utf8');
+  const startIdx = existing.indexOf(PROTOCOL_START);
+  const endIdx = existing.indexOf(PROTOCOL_END);
+
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    const before = existing.slice(0, startIdx);
+    const after = existing.slice(endIdx + PROTOCOL_END.length);
+    fs.writeFileSync(agentsPath, `${before}${block}${after}`, 'utf8');
+    return;
+  }
+
+  // Existing hand-written AGENTS.md without markers: prepend managed block and preserve everything
+  fs.writeFileSync(agentsPath, `${block}\n\n${existing}`, 'utf8');
+}
+
+function discoverLegacyDocs(rootDir, subRepoDirs = []) {
+  const found = new Set();
+  const scanDirs = [rootDir, ...subRepoDirs];
+
+  for (const base of scanDirs) {
+    for (const single of ['.cursorrules', 'CLAUDE.md', 'AGENTS.md', '.github/copilot-instructions.md']) {
+      const full = path.join(base, single);
+      if (fs.existsSync(full)) {
+        found.add(path.relative(rootDir, full));
+      }
+    }
+    for (const folder of ['rules', 'aiDoc']) {
+      const dir = path.join(base, folder);
+      if (!fs.existsSync(dir)) continue;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith('.md')) {
+          found.add(path.relative(rootDir, path.join(dir, entry.name)));
+        }
+      }
+    }
+  }
+
+  return Array.from(found).sort();
+}
+
+function buildInitialProjectMap(targetDir, subRepos, detectedStacks) {
   const { stacks, topDirs } = detectProjectSignals(targetDir);
-  const stackText = stacks.length > 0 ? stacks.join(', ') : '_To be analyzed by AI from codebase_';
+  const combinedStacks = detectedStacks.length > 0 ? detectedStacks.join(', ') : stacks.join(', ') || '_To be analyzed by AI from codebase_';
   const dirText = topDirs.length > 0 ? topDirs.map(d => `- \`${d}/\``).join('\n') : '- _Empty workspace_';
-  const polyText = subRepos.length > 0 ? `\n## Sub-Repositories\n${subRepos.map(r => `- \`${r.name}/\``).join('\n')}\n` : '';
+  const polyText = subRepos.length > 0 ? `\n## Sub-Repositories\n${subRepos.map(r => `- \`${r}\``).join('\n')}\n` : '';
 
   return `# Project Context & Boundary Map
 
-> **TL;DR Summary**: \`${path.basename(targetDir)}\` (${stackText}). Living high-signal map (keep <= 180 lines; auto-updated as project advances).
+> **TL;DR Summary**: \`${path.basename(targetDir)}\` (${combinedStacks}). Living high-signal map (keep <= 180 lines; auto-updated as project advances).
 
 ## Quick Lookup Index (Locate Before Reading)
 | Problem / Area | Primary Entry File(s) | Notes |
@@ -337,12 +394,14 @@ ${polyText}
 `;
 }
 
-function writeHarnessFiles(dir, agentsContent, blueprintSrc) {
+function writeRootHarness(dir, protocolContent, blueprintContent) {
   fs.mkdirSync(path.join(dir, 'docs/plans'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'docs/blueprints'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'AGENTS.md'), agentsContent, 'utf8');
-  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');
-  fs.copyFileSync(blueprintSrc, path.join(dir, 'docs/blueprints/fullstack-core.md'));
+  mergeAgentsWithMarkers(path.join(dir, 'AGENTS.md'), protocolContent);
+  if (!fs.existsSync(path.join(dir, 'CLAUDE.md'))) {
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');
+  }
+  fs.writeFileSync(path.join(dir, 'docs/blueprints/fullstack-core.md'), blueprintContent, 'utf8');
 }
 
 export function initProject(targetDir = process.cwd(), mode = 'standard', options = {}) {
@@ -354,9 +413,15 @@ export function initProject(targetDir = process.cwd(), mode = 'standard', option
     installGlobal(mode, { homeDir: options.homeDir, memoryDir: memDir, skipMcpRegister: true });
   }
 
-  const blueprintSrc = path.join(homeKit, 'blueprints/fullstack-core.md');
-  const content = fs.readFileSync(globalAgents, 'utf8');
-  writeHarnessFiles(targetDir, content, blueprintSrc);
+  const subRepoDirs = detectSubRepos(targetDir);
+  const subRepoNames = subRepoDirs.map(d => path.basename(d));
+  const discoveredLegacyDocs = discoverLegacyDocs(targetDir, subRepoDirs);
+  const { stacks, manifests } = detectTechStack(targetDir, subRepoDirs);
+  const lang = options.lang || resolveDisplayLang({ homeKitDir: homeKit });
+  const blueprintContent = renderAdaptiveBlueprint({ stacks, lang });
+
+  const protocolContent = fs.readFileSync(globalAgents, 'utf8');
+  writeRootHarness(targetDir, protocolContent, blueprintContent);
 
   const queuePath = path.join(targetDir, 'docs/plans/queue.md');
   if (!fs.existsSync(queuePath)) {
@@ -367,26 +432,67 @@ export function initProject(targetDir = process.cwd(), mode = 'standard', option
     );
   }
 
-  const subRepoDirs = detectSubRepos(targetDir);
-  const subRepos = subRepoDirs.map(repoDir => {
-    const subContent = `${content.trimEnd()}\n\n<!-- Polyrepo workspace root: ${path.basename(targetDir)} -->\n`;
-    writeHarnessFiles(repoDir, subContent, blueprintSrc);
-    const gitExcluded = options.gitExclude
-      ? appendGitExclude(repoDir, ['AGENTS.md', 'CLAUDE.md', 'docs/blueprints/fullstack-core.md'])
-      : false;
-    return {
-      name: path.basename(repoDir),
-      path: repoDir,
-      gitExcluded
-    };
-  });
+  let strategy = options.subRepoStrategy;
+  if (!strategy) {
+    strategy = options.gitExclude ? 'pointer-excluded' : 'root-only';
+  }
+  if (!VALID_SUB_REPO_STRATEGIES.includes(strategy)) {
+    throw new Error(`Invalid subRepoStrategy "${strategy}". Valid: ${VALID_SUB_REPO_STRATEGIES.join(', ')}`);
+  }
+
+  const skippedSubRepos = [];
+  const excludedPaths = [];
+  const subRepos = [];
+
+  if (strategy === 'root-only') {
+    for (const repoDir of subRepoDirs) {
+      skippedSubRepos.push(path.basename(repoDir));
+    }
+  } else {
+    for (const repoDir of subRepoDirs) {
+      const name = path.basename(repoDir);
+      const shouldExclude = strategy === 'pointer-excluded' ? options.gitExclude !== false : Boolean(options.gitExclude);
+
+      if (strategy === 'pointer-excluded') {
+        mergeAgentsWithMarkers(
+          path.join(repoDir, 'AGENTS.md'),
+          `# Workspace Pointer\n- Follow the root engineering protocol at \`../AGENTS.md\` and blueprints in \`../docs/\`.`
+        );
+        if (!fs.existsSync(path.join(repoDir, 'CLAUDE.md'))) {
+          fs.writeFileSync(path.join(repoDir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');
+        }
+        if (shouldExclude) {
+          appendGitExclude(repoDir, ['AGENTS.md', 'CLAUDE.md']);
+          excludedPaths.push(`${name}/AGENTS.md`, `${name}/CLAUDE.md`);
+        }
+      } else {
+        writeRootHarness(repoDir, protocolContent, blueprintContent);
+        if (shouldExclude) {
+          appendGitExclude(repoDir, ['AGENTS.md', 'CLAUDE.md', 'docs/blueprints/fullstack-core.md']);
+          excludedPaths.push(`${name}/AGENTS.md`, `${name}/CLAUDE.md`, `${name}/docs/blueprints/fullstack-core.md`);
+        }
+      }
+      subRepos.push({ name, path: repoDir, strategy, gitExcluded: shouldExclude });
+    }
+  }
 
   const projectMapPath = path.join(targetDir, 'docs/project-map.md');
   if (!fs.existsSync(projectMapPath)) {
-    fs.writeFileSync(projectMapPath, buildInitialProjectMap(targetDir, subRepos), 'utf8');
+    fs.writeFileSync(projectMapPath, buildInitialProjectMap(targetDir, subRepoNames, stacks), 'utf8');
   }
 
-  return { targetDir, queuePath, projectMapPath, subRepos };
+  return {
+    targetDir,
+    queuePath,
+    projectMapPath,
+    subRepoStrategy: strategy,
+    subRepos,
+    skippedSubRepos,
+    excludedPaths,
+    discoveredLegacyDocs,
+    detectedStacks: stacks,
+    manifests
+  };
 }
 
 export function runCli(argv = process.argv.slice(2)) {
@@ -415,12 +521,23 @@ export function runCli(argv = process.argv.slice(2)) {
     console.log(JSON.stringify({ registered: clients }, null, 2));
   } else if (cmd === 'init') {
     const gitExclude = rest.includes('--git-exclude');
-    const cleanArgs = rest.filter(a => a !== '--git-exclude');
-    const res = initProject(cleanArgs[0] || process.cwd(), cleanArgs[1] || 'standard', { gitExclude });
-    console.log(`AI-Kit project initialized at ${res.targetDir}`);
+    const { flagValue: subRepoStrategy, positionals } = parseFlagAndPositionals(
+      rest.filter(a => a !== '--git-exclude'),
+      'sub-repo-strategy'
+    );
+    const res = initProject(positionals[0] || process.cwd(), positionals[1] || 'standard', {
+      gitExclude,
+      subRepoStrategy
+    });
+    console.log(`AI-Kit project initialized at ${res.targetDir} (strategy: ${res.subRepoStrategy})`);
+    if (res.skippedSubRepos.length > 0) {
+      console.log(`Skipped sub-repositories (clean git status): ${res.skippedSubRepos.join(', ')}`);
+    }
     if (res.subRepos.length > 0) {
       console.log(`Polyrepo sub-repositories initialized: ${res.subRepos.map(r => r.name).join(', ')}`);
     }
+  } else if (cmd === 'check') {
+    console.log(JSON.stringify(checkProjectDocs(rest[0] || process.cwd()), null, 2));
   } else if (cmd === 'memory') {
     const [sub, ...mArgs] = rest;
     if (sub === 'query') {

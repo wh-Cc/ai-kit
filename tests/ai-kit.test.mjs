@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { addMemory, queryMemory, removeMemory } from '../src/core/memory.mjs';
 import { installGlobal, initProject, registerMcpClients, setDisplayLang } from '../bin/cli.mjs';
 import { createMcpHandler } from '../src/core/mcp.mjs';
+import { checkProjectDocs } from '../src/core/checker.mjs';
 
 test('memory pollution gate blocks unverified writes and accepts verified entries', () => {
   const memDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-mem-'));
@@ -219,7 +220,7 @@ test('MCP tools support zh, en, and bilingual display languages', async () => {
   }
 });
 
-test('initProject detects polyrepo sub-repositories and supports gitExclude', () => {
+test('initProject polyrepo defaults to root-only (clean sub-repos) and supports pointer-excluded', () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-poly-'));
   const homeDir = path.join(tmpRoot, 'home');
   const workspaceDir = path.join(tmpRoot, 'workspace');
@@ -233,16 +234,100 @@ test('initProject detects polyrepo sub-repositories and supports gitExclude', ()
   execFileSync('git', ['init'], { cwd: serviceDir, stdio: 'pipe' });
 
   try {
-    const res = initProject(workspaceDir, 'standard', { homeDir, gitExclude: true });
-    assert.equal(res.subRepos.length, 2);
-    assert.ok(fs.existsSync(path.join(workspaceDir, 'AGENTS.md')));
-    assert.ok(fs.existsSync(path.join(portalDir, 'AGENTS.md')));
-    assert.ok(fs.existsSync(path.join(serviceDir, 'AGENTS.md')));
-    assert.ok(fs.existsSync(path.join(serviceDir, 'docs/blueprints/fullstack-core.md')));
+    // Default root-only leaves sub-repos completely untouched
+    const rootRes = initProject(workspaceDir, 'standard', { homeDir });
+    assert.equal(rootRes.subRepoStrategy, 'root-only');
+    assert.deepEqual(rootRes.skippedSubRepos.sort(), ['daimp-portal', 'daimp-service']);
+    assert.equal(execFileSync('git', ['status', '--short'], { cwd: portalDir, encoding: 'utf8' }).trim(), '');
+    assert.equal(execFileSync('git', ['status', '--short'], { cwd: serviceDir, encoding: 'utf8' }).trim(), '');
+    assert.equal(fs.existsSync(path.join(serviceDir, 'docs')), false);
 
-    const excludeText = fs.readFileSync(path.join(serviceDir, '.git/info/exclude'), 'utf8');
-    assert.match(excludeText, /AGENTS\.md/);
-    assert.match(excludeText, /docs\/blueprints\/fullstack-core\.md/);
+    // pointer-excluded places lightweight pointers and excludes them from git
+    const ptrRes = initProject(workspaceDir, 'standard', { homeDir, subRepoStrategy: 'pointer-excluded' });
+    assert.equal(ptrRes.subRepos.length, 2);
+    assert.ok(fs.existsSync(path.join(serviceDir, 'AGENTS.md')));
+    assert.equal(fs.existsSync(path.join(serviceDir, 'docs/project-map.md')), false);
+    assert.equal(execFileSync('git', ['status', '--short'], { cwd: serviceDir, encoding: 'utf8' }).trim(), '');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('initProject preserves custom AGENTS.md rules via markers and discovers legacy docs', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-merge-'));
+  const homeDir = path.join(tmpRoot, 'home');
+  const projectDir = path.join(tmpRoot, 'app');
+  fs.mkdirSync(path.join(projectDir, 'rules'), { recursive: true });
+  fs.mkdirSync(path.join(projectDir, 'aiDoc'), { recursive: true });
+  fs.writeFileSync(path.join(projectDir, 'rules/backend.md'), '# Backend Rules\n', 'utf8');
+  fs.writeFileSync(path.join(projectDir, 'aiDoc/arch.md'), '# Arch\n', 'utf8');
+
+  try {
+    const first = initProject(projectDir, 'standard', { homeDir });
+    assert.ok(first.discoveredLegacyDocs.includes('rules/backend.md'));
+    assert.ok(first.discoveredLegacyDocs.includes('aiDoc/arch.md'));
+
+    const agentsPath = path.join(projectDir, 'AGENTS.md');
+    fs.appendFileSync(agentsPath, '\n## Custom Project Redline\n- Never drop audit_log table.\n', 'utf8');
+
+    initProject(projectDir, 'autopilot', { homeDir });
+    const updated = fs.readFileSync(agentsPath, 'utf8');
+    assert.match(updated, /Custom Project Redline/);
+    assert.match(updated, /Never drop audit_log table/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('adaptive blueprint detects RuoYi, DM8, and Vue 3 without conflicting pagination', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-stack-'));
+  const homeDir = path.join(tmpRoot, 'home');
+  const workspaceDir = path.join(tmpRoot, 'platform');
+  const portalDir = path.join(workspaceDir, 'daimp-portal');
+  const serviceDir = path.join(workspaceDir, 'daimp-service');
+  fs.mkdirSync(portalDir, { recursive: true });
+  fs.mkdirSync(serviceDir, { recursive: true });
+  execFileSync('git', ['init'], { cwd: portalDir, stdio: 'pipe' });
+  execFileSync('git', ['init'], { cwd: serviceDir, stdio: 'pipe' });
+
+  fs.writeFileSync(path.join(portalDir, 'package.json'), JSON.stringify({ dependencies: { vue: '^3.4.0' } }), 'utf8');
+  fs.writeFileSync(
+    path.join(serviceDir, 'pom.xml'),
+    '<project><dependencies><dependency>spring-boot</dependency><dependency>ruoyi-common</dependency><dependency>DmJdbcDriver18</dependency></dependencies></project>',
+    'utf8'
+  );
+
+  try {
+    const res = initProject(workspaceDir, 'standard', { homeDir, lang: 'zh' });
+    assert.ok(res.detectedStacks.includes('ruoyi'));
+    assert.ok(res.detectedStacks.includes('dm8'));
+    assert.ok(res.detectedStacks.includes('vue3'));
+
+    const bp = fs.readFileSync(path.join(workspaceDir, 'docs/blueprints/fullstack-core.md'), 'utf8');
+    assert.match(bp, /TableDataInfo/);
+    assert.match(bp, /达梦 DM8/);
+    assert.match(bp, /Vue 3/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('checkProjectDocs flags line limits, broken links, and unfilled placeholders', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-check-'));
+  const homeDir = path.join(tmpRoot, 'home');
+  const projectDir = path.join(tmpRoot, 'app');
+  fs.mkdirSync(projectDir, { recursive: true });
+
+  try {
+    initProject(projectDir, 'standard', { homeDir });
+    const mapPath = path.join(projectDir, 'docs/project-map.md');
+    const longBody = Array.from({ length: 190 }, (_, i) => `- line ${i}`).join('\n');
+    fs.writeFileSync(mapPath, `# Map\nSee [missing](src/missing.js)\n${longBody}\n`, 'utf8');
+
+    const report = checkProjectDocs(projectDir);
+    assert.equal(report.ok, false);
+    assert.ok(report.errors.some(e => e.type === 'broken-link'));
+    assert.ok(report.warnings.some(w => w.type === 'line-limit' && w.file === 'docs/project-map.md'));
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
