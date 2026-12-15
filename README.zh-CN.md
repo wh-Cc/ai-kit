@@ -80,7 +80,7 @@ npm test
 - `ai-kit://blueprints/fullstack-core`（全栈核心蓝图）
 
 ### MCP Prompts（快捷工作流）
-- `init-project`、`red-blue-audit`、`parallel-worktree`、`parallel-run`（使用宿主如 Antigravity 自带的并发子代理与隔离工作区全自动并行开发）
+- `init-project`、`red-blue-audit`、`parallel-run`（使用 Antigravity 自带的并发子代理与隔离工作区并行开发）
 
 ## 日常使用（自然语言 & 斜杠命令）
 

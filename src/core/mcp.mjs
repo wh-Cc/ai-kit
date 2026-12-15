@@ -262,23 +262,12 @@ const PROMPT_DEFS = [
     ]
   },
   {
-    name: 'parallel-worktree',
-    description: { zh: '创建隔离的 git worktree 与任务卡用于并行开发', en: 'Spin up an isolated git worktree and task card for parallel work' },
-    arguments: [
-      {
-        name: 'taskName',
-        description: { zh: '简短的短横线任务名', en: 'Short kebab-case task name' },
-        required: true
-      }
-    ]
-  },
-  {
     name: 'parallel-run',
-    description: { zh: '全自动拆解需求并拉起多个独立进程并发开发、监控与合并', en: 'Automatically split requirements and run multiple headless processes in parallel' },
+    description: { zh: '用 Antigravity 并发子代理同时开发多个模块并自动整合', en: 'Use Antigravity concurrent subagents to develop multiple modules in parallel' },
     arguments: [
       {
         name: 'requirements',
-        description: { zh: '需要并行开发的多项需求描述', en: 'Requirements to split into parallel worker processes' },
+        description: { zh: '需要并行开发的多项需求描述', en: 'Requirements to split into parallel subagents' },
         required: true
       }
     ]
@@ -509,8 +498,6 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
           text = `Call the MCP tool \`ai_kit_init\` with mode="${mode}" for the current project directory, then summarize the generated files and ask what task to start.`;
         } else if (params.name === 'red-blue-audit') {
           text = `Follow AGENTS.md and docs/blueprints/fullstack-core.md to run a Red-Blue adversarial audit on: ${pArgs.target || 'the target module'}. Write exploit/edge-case tests first (Red Team), then fix verified issues and keep regression tests (Blue Team).`;
-        } else if (params.name === 'parallel-worktree') {
-          text = `Call the MCP tool \`ai_kit_worktree_add\` with taskName="${pArgs.taskName || 'feature-task'}" and provide a ready-to-paste starter prompt for the new worktree window.`;
         } else if (params.name === 'parallel-run') {
           text = `Use Antigravity's built-in concurrent subagent / multi-workspace capabilities (do NOT shell out to external claude or codex CLIs) to implement the following requirements in parallel:\n\n${pArgs.requirements || ''}\n\nWorkflow:\n1. Align shared contracts first and split the work into non-overlapping subtasks.\n2. Launch concurrent subagents using isolated workspaces (e.g., invoke_subagent with Workspace="branch" or "share", or run_workflow) so each subagent develops and tests its own scope independently following AGENTS.md and docs/blueprints/fullstack-core.md.\n3. Wait for all subagents to finish, integrate their verified changes into the main workspace, run the full test suite, and report the final summary in the user's language.`;
         } else {
