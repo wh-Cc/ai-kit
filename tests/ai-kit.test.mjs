@@ -46,6 +46,12 @@ test('installGlobal and initProject generate AGENTS.md, CLAUDE.md, blueprint, an
     const installed = installGlobal('autopilot', { homeDir });
     assert.ok(fs.existsSync(path.join(installed.homeKit, 'AGENTS.md')));
     assert.ok(fs.existsSync(path.join(installed.homeKit, 'blueprints/fullstack-core.md')));
+    assert.ok(fs.existsSync(path.join(installed.claudeCommandsDir, 'ai-kit-init.md')));
+    assert.ok(fs.existsSync(path.join(installed.claudeCommandsDir, 'ai-kit-redblue.md')));
+    assert.ok(fs.existsSync(path.join(installed.claudeCommandsDir, 'ai-kit-wt.md')));
+    assert.ok(fs.existsSync(path.join(installed.claudeCommandsDir, 'ai-kit-mem.md')));
+    const initCmdContent = fs.readFileSync(path.join(installed.claudeCommandsDir, 'ai-kit-init.md'), 'utf8');
+    assert.match(initCmdContent, /ai-kit init/);
 
     const initialized = initProject(projectDir, 'autopilot', { homeDir });
     assert.ok(fs.existsSync(path.join(initialized.targetDir, 'AGENTS.md')));

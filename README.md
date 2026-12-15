@@ -1,5 +1,7 @@
 # AI-Kit
 
+English | [简体中文](README.zh-CN.md)
+
 A zero-dependency, vendor-neutral engineering harness for solo developers and small teams.
 
 ## Why AI-Kit
@@ -11,18 +13,32 @@ A zero-dependency, vendor-neutral engineering harness for solo developers and sm
 
 ## Quick Start
 
-### 1. Install Global Harness
+### 1. Install Global Harness & Slash Commands
 ```bash
+# Optional: link `ai-kit` as a global CLI command
+npm link
+
 node bin/cli.mjs install standard
 # Or use autopilot mode for autonomous multi-step execution:
 # node bin/cli.mjs install autopilot
 ```
-This initializes `~/.ai-kit/` (`AGENTS.md`, `blueprints/fullstack-core.md`, `bin/memory.mjs`, and `memory/*.jsonl`).
+This initializes:
+- `~/.ai-kit/` (`AGENTS.md`, `blueprints/fullstack-core.md`, `bin/memory.mjs`, and `memory/*.jsonl`)
+- `~/.claude/commands/` (Global Claude Code slash commands: `/ai-kit-init`, `/ai-kit-redblue`, `/ai-kit-wt`, `/ai-kit-mem`)
 
 ### 2. Initialize Inside Your Project
+**Option A — In Claude Code (recommended, zero typing):**
+Open any project in Claude Code and run:
+```text
+/ai-kit-init
+```
+Or specify a mode: `/ai-kit-init autopilot`.
+
+**Option B — In Terminal:**
 ```bash
 cd /path/to/your/fullstack-project
-node /path/to/ai-kit/bin/cli.mjs init
+ai-kit init
+# Or without npm link: node /path/to/ai-kit/bin/cli.mjs init
 ```
 Generated project files:
 - `AGENTS.md` & `CLAUDE.md`: Engineering protocol compatible with Claude Code, Cursor, Windsurf, Codex CLI, and other coding agents

@@ -7,6 +7,7 @@ import { ensureStore, addMemory, queryMemory, readAllMemories, removeMemory } fr
 import { createTaskWorktree, cleanupTaskWorktree } from '../src/core/worktree.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CLI_PATH = fileURLToPath(import.meta.url);
 const SRC_DIR = path.resolve(__dirname, '../src');
 const VALID_MODES = ['standard', 'autopilot'];
 
@@ -17,8 +18,79 @@ const MODE_BLOCKS = {
 - Execute queued tasks end-to-end autonomously; pause only for destructive actions, external production deploys, or ambiguous business trade-offs.`
 };
 
+function buildClaudeCommands(cliPath) {
+  const execCmd = `if command -v ai-kit >/dev/null 2>&1; then ai-kit; else node "${cliPath}"; fi`;
+  return {
+    'ai-kit-init.md': `Initialize AI-Kit engineering harness in the current project directory.
+
+Optional mode argument: \`$ARGUMENTS\` (\`standard\` or \`autopilot\`, defaults to \`standard\`).
+
+Steps:
+1. Run in the current workspace root:
+   \`\`\`bash
+   MODE="\${ARGUMENTS:-standard}"
+   if command -v ai-kit >/dev/null 2>&1; then
+     ai-kit init . "$MODE"
+   else
+     node "${cliPath}" init . "$MODE"
+   fi
+   \`\`\`
+2. Summarize the generated files (\`AGENTS.md\`, \`CLAUDE.md\`, \`docs/blueprints/fullstack-core.md\`, \`docs/plans/queue.md\`) in the user's language and ask what feature or task they want to start with.
+`,
+    'ai-kit-redblue.md': `Run a Red-Blue adversarial verification on the target module, endpoint, or feature: \`$ARGUMENTS\`.
+
+Follow the Red-Blue protocol in \`AGENTS.md\` and \`docs/blueprints/fullstack-core.md\`:
+1. **Red Team**: Write executable edge-case and exploit tests (IDOR/privilege escalation, malformed payloads, duplicate concurrent submissions, illegal state transitions) without weakening or altering production logic first.
+2. **Blue Team**: Fix all verified vulnerabilities cleanly and keep every exploit test as a permanent regression guard.
+3. Run the full relevant test suite and report findings and fixes concisely in the user's language.
+`,
+    'ai-kit-wt.md': `Create an isolated git worktree and scoped task card for parallel development.
+
+Task name: \`$ARGUMENTS\` (if empty, ask the user for a short kebab-case task name first).
+
+Steps:
+1. Run in the repository root:
+   \`\`\`bash
+   if command -v ai-kit >/dev/null 2>&1; then
+     ai-kit wt add "$ARGUMENTS"
+   else
+     node "${cliPath}" wt add "$ARGUMENTS"
+   fi
+   \`\`\`
+2. Read the JSON output (\`worktreeDir\`, \`branch\`, \`cardPath\`) and provide a ready-to-paste starter prompt for opening a new coding-agent window in \`worktreeDir\`.
+`,
+    'ai-kit-mem.md': `Manage personal private memory in \`~/.ai-kit/memory/\` based on the user's request: \`$ARGUMENTS\`.
+
+Use \`node ~/.ai-kit/bin/memory.mjs\` (or \`${execCmd}\`):
+- Query: \`node ~/.ai-kit/bin/memory.mjs query "<keywords>"\`
+- List: \`node ~/.ai-kit/bin/memory.mjs list\`
+- Add (ONLY after verified tests, Red-Blue confirmation, or explicit user approval): \`node ~/.ai-kit/bin/memory.mjs add <pitfall|domain|style> <topic> "<tags>" "<concise rule>" --verified\`
+- Remove: \`node ~/.ai-kit/bin/memory.mjs remove <topic>\`
+
+Respond concisely in the user's language.
+`
+  };
+}
+
 export function getHomeKitDir(homeDir = os.homedir()) {
   return process.env.AI_KIT_HOME_DIR || path.join(homeDir, '.ai-kit');
+}
+
+export function getClaudeCommandsDir(homeDir = os.homedir()) {
+  return process.env.AI_KIT_CLAUDE_COMMANDS_DIR || path.join(homeDir, '.claude', 'commands');
+}
+
+export function installClaudeCommands(options = {}) {
+  const claudeCommandsDir = options.claudeCommandsDir || getClaudeCommandsDir(options.homeDir);
+  const commands = buildClaudeCommands(options.cliPath || CLI_PATH);
+  fs.mkdirSync(claudeCommandsDir, { recursive: true });
+  const installedFiles = [];
+  for (const [filename, content] of Object.entries(commands)) {
+    const filePath = path.join(claudeCommandsDir, filename);
+    fs.writeFileSync(filePath, content, 'utf8');
+    installedFiles.push(filename);
+  }
+  return { claudeCommandsDir, commands: installedFiles };
 }
 
 export function installGlobal(mode = 'standard', options = {}) {
@@ -60,7 +132,18 @@ export function installGlobal(mode = 'standard', options = {}) {
     // Already seeded
   }
 
-  return { homeKit, mode: safeMode };
+  const claudeResult = installClaudeCommands({
+    homeDir: options.homeDir,
+    claudeCommandsDir: options.claudeCommandsDir,
+    cliPath: options.cliPath
+  });
+
+  return {
+    homeKit,
+    mode: safeMode,
+    claudeCommandsDir: claudeResult.claudeCommandsDir,
+    commands: claudeResult.commands
+  };
 }
 
 export function initProject(targetDir = process.cwd(), mode = 'standard', options = {}) {
@@ -101,6 +184,7 @@ export function runCli(argv = process.argv.slice(2)) {
   if (cmd === 'install') {
     const res = installGlobal(rest[0] || 'standard');
     console.log(`AI-Kit installed at ${res.homeKit} (mode: ${res.mode})`);
+    console.log(`Claude Code slash commands installed at ${res.claudeCommandsDir}: ${res.commands.map(f => '/' + f.replace(/\.md$/, '')).join(', ')}`);
   } else if (cmd === 'init') {
     const res = initProject(rest[0] || process.cwd(), rest[1] || 'standard');
     console.log(`AI-Kit project initialized at ${res.targetDir}`);
