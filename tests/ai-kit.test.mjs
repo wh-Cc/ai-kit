@@ -212,3 +212,32 @@ test('MCP tools support zh, en, and bilingual display languages', async () => {
     fs.rmSync(tmpHome, { recursive: true, force: true });
   }
 });
+
+test('initProject detects polyrepo sub-repositories and supports gitExclude', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-poly-'));
+  const homeDir = path.join(tmpRoot, 'home');
+  const workspaceDir = path.join(tmpRoot, 'workspace');
+  const portalDir = path.join(workspaceDir, 'daimp-portal');
+  const serviceDir = path.join(workspaceDir, 'daimp-service');
+
+  fs.mkdirSync(homeDir, { recursive: true });
+  fs.mkdirSync(portalDir, { recursive: true });
+  fs.mkdirSync(serviceDir, { recursive: true });
+  execFileSync('git', ['init'], { cwd: portalDir, stdio: 'pipe' });
+  execFileSync('git', ['init'], { cwd: serviceDir, stdio: 'pipe' });
+
+  try {
+    const res = initProject(workspaceDir, 'standard', { homeDir, gitExclude: true });
+    assert.equal(res.subRepos.length, 2);
+    assert.ok(fs.existsSync(path.join(workspaceDir, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(portalDir, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(serviceDir, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(serviceDir, 'docs/blueprints/fullstack-core.md')));
+
+    const excludeText = fs.readFileSync(path.join(serviceDir, '.git/info/exclude'), 'utf8');
+    assert.match(excludeText, /AGENTS\.md/);
+    assert.match(excludeText, /docs\/blueprints\/fullstack-core\.md/);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

@@ -69,6 +69,13 @@ const TOOL_DEFS = [
           zh: '执行模式：standard（重大变更前确认）或 autopilot（队列任务端到端自动执行）。',
           en: 'Execution mode: standard (confirm major changes) or autopilot (end-to-end execution).'
         }
+      },
+      gitExclude: {
+        type: 'boolean',
+        description: {
+          zh: '多子仓库场景下，是否把生成文件加入各子仓库的 .git/info/exclude（仅本机使用，不提交到团队 Git，默认 false）。',
+          en: 'In polyrepo workspaces, add generated files to each sub-repo .git/info/exclude for local-only use (default false).'
+        }
       }
     }
   },
@@ -333,7 +340,8 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
       }
       const targetDir = args.projectDir ? path.resolve(args.projectDir) : process.cwd();
       const mode = args.mode === 'autopilot' ? 'autopilot' : 'standard';
-      const res = initProject(targetDir, mode, memoryDir ? { memoryDir } : {});
+      const opts = memoryDir ? { memoryDir, gitExclude: Boolean(args.gitExclude) } : { gitExclude: Boolean(args.gitExclude) };
+      const res = initProject(targetDir, mode, opts);
       return {
         content: [
           {
@@ -343,6 +351,7 @@ export function createMcpHandler({ initProject, memoryDir, lang, homeKitDir } = 
                 ok: true,
                 targetDir: res.targetDir,
                 queuePath: res.queuePath,
+                subRepos: res.subRepos || [],
                 generated: [
                   'AGENTS.md',
                   'CLAUDE.md',

@@ -3,7 +3,7 @@
 ## 1. Zero-Friction & Multilingual Interaction
 - **Language Adaptation**: Always communicate, clarify, and report progress in the exact language the user uses. Keep code identifiers, technical contracts, and logs clean and standard.
 - **Plain-Intent Execution**: Never force users to memorize CLI flags or complex commands. Translate natural-language intent directly into actions:
-  - *Setup / Add Modules*: Initialize project structure, inject relevant blueprints, and align contracts before coding.
+  - *Setup / Add Modules*: Initialize project structure, inject relevant blueprints, and align contracts before coding. When consolidating or migrating existing project docs, preserve valuable Mermaid diagrams, core business flows, data definitions, and team conventions—deduplicate without stripping human-readable visuals or key examples.
   - *Feature Backlog*: Break requirements into verifiable `- [ ]` tasks in `docs/plans/queue.md` and execute sequentially (auto-append new requests anytime).
   - *Parallel Tracks*: Prefer the host IDE/agent's built-in concurrent subagent/multi-workspace orchestration (e.g., Antigravity subagents with isolated branch/share workspaces or `/teamwork`) to execute independent subtasks in parallel and merge them automatically; fall back to `git worktree` + `docs/plans/<task>.md` cards when running in single-agent environments.
 - **Outcome-Focused Reporting**: Explain plans and blockers practically. Self-heal lint, type, or unit-test failures silently before reporting back unless a business decision is required.

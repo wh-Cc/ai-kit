@@ -252,25 +252,50 @@ function parseFlagAndPositionals(args, flagName) {
   return { flagValue, positionals };
 }
 
+function detectSubRepos(rootDir) {
+  if (fs.existsSync(path.join(rootDir, '.git'))) {
+    return [];
+  }
+  const entries = fs.readdirSync(rootDir, { withFileTypes: true });
+  return entries
+    .filter(e => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
+    .map(e => path.join(rootDir, e.name))
+    .filter(dir => fs.existsSync(path.join(dir, '.git')));
+}
+
+function appendGitExclude(repoDir, patterns) {
+  const excludePath = path.join(repoDir, '.git', 'info', 'exclude');
+  if (!fs.existsSync(path.dirname(excludePath))) return false;
+  const existing = fs.existsSync(excludePath) ? fs.readFileSync(excludePath, 'utf8') : '';
+  const lines = new Set(existing.split('\n').map(l => l.trim()).filter(Boolean));
+  const toAdd = patterns.filter(p => !lines.has(p));
+  if (toAdd.length > 0) {
+    const prefix = existing && !existing.endsWith('\n') ? '\n' : '';
+    fs.appendFileSync(excludePath, `${prefix}${toAdd.join('\n')}\n`, 'utf8');
+  }
+  return true;
+}
+
+function writeHarnessFiles(dir, agentsContent, blueprintSrc) {
+  fs.mkdirSync(path.join(dir, 'docs/plans'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'docs/blueprints'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), agentsContent, 'utf8');
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');
+  fs.copyFileSync(blueprintSrc, path.join(dir, 'docs/blueprints/fullstack-core.md'));
+}
+
 export function initProject(targetDir = process.cwd(), mode = 'standard', options = {}) {
   const homeKit = getHomeKitDir(options.homeDir);
   const memDir = options.memoryDir || path.join(homeKit, 'memory');
   const globalAgents = path.join(homeKit, 'AGENTS.md');
 
   if (!fs.existsSync(globalAgents)) {
-    installGlobal(mode, { homeDir: options.homeDir, memoryDir: memDir });
+    installGlobal(mode, { homeDir: options.homeDir, memoryDir: memDir, skipMcpRegister: true });
   }
 
-  fs.mkdirSync(path.join(targetDir, 'docs/plans'), { recursive: true });
-  fs.mkdirSync(path.join(targetDir, 'docs/blueprints'), { recursive: true });
-
+  const blueprintSrc = path.join(homeKit, 'blueprints/fullstack-core.md');
   const content = fs.readFileSync(globalAgents, 'utf8');
-  fs.writeFileSync(path.join(targetDir, 'AGENTS.md'), content, 'utf8');
-  fs.writeFileSync(path.join(targetDir, 'CLAUDE.md'), '@AGENTS.md\n', 'utf8');
-  fs.copyFileSync(
-    path.join(homeKit, 'blueprints/fullstack-core.md'),
-    path.join(targetDir, 'docs/blueprints/fullstack-core.md')
-  );
+  writeHarnessFiles(targetDir, content, blueprintSrc);
 
   const queuePath = path.join(targetDir, 'docs/plans/queue.md');
   if (!fs.existsSync(queuePath)) {
@@ -281,7 +306,21 @@ export function initProject(targetDir = process.cwd(), mode = 'standard', option
     );
   }
 
-  return { targetDir, queuePath };
+  const subRepoDirs = detectSubRepos(targetDir);
+  const subRepos = subRepoDirs.map(repoDir => {
+    const subContent = `${content.trimEnd()}\n\n<!-- Polyrepo workspace root: ${path.basename(targetDir)} -->\n`;
+    writeHarnessFiles(repoDir, subContent, blueprintSrc);
+    const gitExcluded = options.gitExclude
+      ? appendGitExclude(repoDir, ['AGENTS.md', 'CLAUDE.md', 'docs/blueprints/fullstack-core.md'])
+      : false;
+    return {
+      name: path.basename(repoDir),
+      path: repoDir,
+      gitExcluded
+    };
+  });
+
+  return { targetDir, queuePath, subRepos };
 }
 
 export function runCli(argv = process.argv.slice(2)) {
@@ -309,8 +348,13 @@ export function runCli(argv = process.argv.slice(2)) {
     const clients = registerMcpClients();
     console.log(JSON.stringify({ registered: clients }, null, 2));
   } else if (cmd === 'init') {
-    const res = initProject(rest[0] || process.cwd(), rest[1] || 'standard');
+    const gitExclude = rest.includes('--git-exclude');
+    const cleanArgs = rest.filter(a => a !== '--git-exclude');
+    const res = initProject(cleanArgs[0] || process.cwd(), cleanArgs[1] || 'standard', { gitExclude });
     console.log(`AI-Kit project initialized at ${res.targetDir}`);
+    if (res.subRepos.length > 0) {
+      console.log(`Polyrepo sub-repositories initialized: ${res.subRepos.map(r => r.name).join(', ')}`);
+    }
   } else if (cmd === 'memory') {
     const [sub, ...mArgs] = rest;
     if (sub === 'query') {

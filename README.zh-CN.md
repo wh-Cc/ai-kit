@@ -47,13 +47,15 @@ ai-kit lang bilingual  # 中英双语展示
 ```bash
 cd /path/to/your/fullstack-project
 ai-kit init
-# 若未执行 npm link，可运行：node /path/to/ai-kit/bin/cli.mjs init
+# 若是多子仓库工作区且仅希望本机生效、不提交到团队 Git，可加：
+# ai-kit init . standard --git-exclude
 ```
 
 初始化会在项目内生成：
 - `AGENTS.md` 与 `CLAUDE.md`：兼容 Claude Code、Cursor、Windsurf、Codex CLI 等编程助手的工程协议
 - `docs/blueprints/fullstack-core.md`：全栈架构与安全基线
 - `docs/plans/queue.md`：防上下文漂移的任务队列
+- 若根目录无 `.git` 但包含多个子仓库（如前后端双仓库），会自动在每个子仓库同步生成独立入口，单端打开也能直接生效。
 
 ### 3. 运行自带测试
 ```bash
