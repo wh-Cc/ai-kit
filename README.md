@@ -17,6 +17,8 @@ A zero-dependency engineering harness designed around **built-in AI agent tool m
    - **Depth**: Generates atomic lookup indexes with a **TL;DR Header + Quick Lookup Index** (routes, auth, DB/migrations, error handling, tests) that evolve automatically as the codebase grows.
 3. **Hard Boundaries & Database Rollback Protection**
    - Never rewrites applied migrations; every schema/bulk change requires an executable **rollback/restore plan** and explicit approval for destructive DDL/DML.
+4. **Init Once, Auto-Run Forever (`standard` / `autopilot` Modes)**
+   - Initialize a project once and every future session automatically loads the context and keeps `.md` docs up to date. Supports `standard` (confirm major schema/architecture changes) and `autopilot` (autonomous end-to-end execution, pausing only on destructive/production actions).
 
 ---
 
