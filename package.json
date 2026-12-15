@@ -1,0 +1,22 @@
+{
+  "name": "@ai-kit/harness",
+  "version": "1.0.0",
+  "description": "Zero-friction, vendor-neutral engineering harness for solo developers and small teams with dual-layer memory, Red-Blue verification, and worktree orchestration.",
+  "type": "module",
+  "bin": {
+    "ai-kit": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "ai-coding",
+    "agent-harness",
+    "fullstack",
+    "memory",
+    "red-blue-testing",
+    "worktree",
+    "developer-tools"
+  ],
+  "license": "MIT"
+}

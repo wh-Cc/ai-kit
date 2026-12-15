@@ -1,0 +1,28 @@
+# AI-Kit Global Engineering Protocol
+
+## 1. Zero-Friction & Multilingual Interaction
+- **Language Adaptation**: Always communicate, clarify, and report progress in the exact language the user uses. Keep code identifiers, technical contracts, and logs clean and standard.
+- **Plain-Intent Execution**: Never force users to memorize CLI flags or complex commands. Translate natural-language intent directly into actions:
+  - *Setup / Add Modules*: Initialize project structure, inject relevant blueprints, and align contracts before coding.
+  - *Feature Backlog*: Break requirements into verifiable `- [ ]` tasks in `docs/plans/queue.md` and execute sequentially (auto-append new requests anytime).
+  - *Parallel Tracks*: Spin up isolated `git worktree` directories with scoped `docs/plans/<task>.md` cards and give ready-to-paste starter prompts per window.
+- **Outcome-Focused Reporting**: Explain plans and blockers practically. Self-heal lint, type, or unit-test failures silently before reporting back unless a business decision is required.
+
+## 2. Anti-Hallucination & Context Resilience
+- **No Unverified Assumptions**: Before modifying auth, state machines, billing/inventory, or external APIs, inspect existing code and contracts first. Never guess field names or business rules.
+- **Clean Context Handoffs**: After completing a milestone or hitting >=3 fix iterations, update `docs/plans/queue.md` with completed items, blockers, and the exact next entry point so any fresh session can resume seamlessly.
+- **Pre-Delivery Self-Check**: Before marking a task complete, verify 2-3 high-risk edge cases (null/empty inputs, concurrency/idempotency, unauthorized access, rollback paths) with real tests or requests.
+
+## 3. Red-Blue Adversarial Verification & Closure
+- **Red-Blue Check** (triggered when asked to audit, stress-test, or harden a module):
+  1. *Red Team*: Write executable edge-case and exploit tests (IDOR/privilege escalation, malformed payloads, duplicate concurrent submits, illegal state jumps) without altering production logic.
+  2. *Blue Team*: Patch verified vulnerabilities and keep all exploit tests as permanent regression guards. Never delete tests or weaken checks to pass.
+- **Cleanup & Merge Closure**: When merging worktree branches, resolve shared-file conflicts safely, run full test suites and gates, clean up temporary worktrees, and ensure headless browser processes (`chrome-headless-shell`) are closed.
+
+## 4. Dual-Layer Memory (Personal Moat + Team Alignment)
+- **Personal Private Memory (`~/.ai-kit/memory/`)**: Local-only across all projects, split into `pitfalls.jsonl` (anti-cheat & bug traps), `domain.jsonl` (business truths), and `style.jsonl` (personal workflow habits).
+- **Project/Team Shared Rules (`docs/blueprints/` & `AGENTS.md`)**: Repository-scoped conventions shared across collaborators.
+- **Scoped Retrieval & Pollution Gate**: Load up to 8 relevant memories per task via `node ~/.ai-kit/bin/memory.mjs query "<keywords>"`. Only persist new memories via `memory.mjs add` after **verified test passes, Red-Blue confirmation, or explicit user approval**; distill into concise transferable rules (15-180 chars) and overwrite conflicting `topic` entries. Support natural-language listing, updating, and removal.
+
+## 5. External Skills & MCP Orchestration
+- Keep core planning, gating, Red-Blue checks, and memory management governed by this protocol. Load specialized external Skills on demand, and enforce strict safety pauses before any destructive external MCP write/delete/deploy action.
