@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ensureStore, addMemory, queryMemory, readAllMemories, removeMemory } from '../src/core/memory.mjs';
 import { createTaskWorktree, cleanupTaskWorktree } from '../src/core/worktree.mjs';
 import { startMcpStdioServer, VALID_LANGS, resolveDisplayLang } from '../src/core/mcp.mjs';
+import { getParallelRunStatus, mergeParallelRun } from '../src/core/orchestrator.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = fileURLToPath(import.meta.url);
@@ -337,8 +338,18 @@ export function runCli(argv = process.argv.slice(2)) {
       console.error('Usage: ai-kit wt <add <task-name> | remove <path> [branch]>');
       process.exitCode = 1;
     }
+  } else if (cmd === 'parallel') {
+    const [sub, ...pArgs] = rest;
+    if (sub === 'status') {
+      console.log(JSON.stringify(getParallelRunStatus(pArgs[0]), null, 2));
+    } else if (sub === 'merge') {
+      console.log(JSON.stringify(mergeParallelRun(pArgs[0]), null, 2));
+    } else {
+      console.error('Usage: ai-kit parallel <status [runId] | merge [runId]>');
+      process.exitCode = 1;
+    }
   } else {
-    console.log('Usage: ai-kit <install [standard|autopilot] [--lang zh|en|bilingual] | lang [zh|en|bilingual] | mcp [--lang ...] | register-mcp | init [dir] | memory <list|query|add|remove> | wt <add|remove>>');
+    console.log('Usage: ai-kit <install [standard|autopilot] [--lang zh|en|bilingual] | lang [zh|en|bilingual] | mcp [--lang ...] | register-mcp | init [dir] | memory <list|query|add|remove> | wt <add|remove> | parallel <status|merge>>');
   }
 }
 

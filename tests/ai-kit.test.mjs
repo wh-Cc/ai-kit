@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { addMemory, queryMemory, removeMemory } from '../src/core/memory.mjs';
 import { installGlobal, initProject, registerMcpClients, setDisplayLang } from '../bin/cli.mjs';
 import { createMcpHandler } from '../src/core/mcp.mjs';
+import { startParallelRun, getParallelRunStatus, mergeParallelRun } from '../src/core/orchestrator.mjs';
 
 test('memory pollution gate blocks unverified writes and accepts verified entries', () => {
   const memDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-mem-'));
@@ -201,5 +202,57 @@ test('MCP tools support zh, en, and bilingual display languages', async () => {
     assert.match(zhTools.result.tools[0].description, /^在目标项目目录初始化/);
   } finally {
     fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('orchestrator runs concurrent worker processes, tracks status, and merges back cleanly', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-kit-orch-'));
+  const homeDir = path.join(tmpRoot, 'home');
+  const repoDir = path.join(tmpRoot, 'repo');
+  fs.mkdirSync(repoDir, { recursive: true });
+  execFileSync('git', ['init'], { cwd: repoDir, stdio: 'pipe' });
+  execFileSync('git', ['config', 'user.email', 'dev@example.com'], { cwd: repoDir, stdio: 'pipe' });
+  execFileSync('git', ['config', 'user.name', 'Dev'], { cwd: repoDir, stdio: 'pipe' });
+  fs.writeFileSync(path.join(repoDir, 'README.md'), '# Demo\n', 'utf8');
+  execFileSync('git', ['add', '.'], { cwd: repoDir, stdio: 'pipe' });
+  execFileSync('git', ['commit', '-m', 'init'], { cwd: repoDir, stdio: 'pipe' });
+
+  try {
+    // Spawn real node child processes that create a distinct file in each worktree
+    const mockSpawn = (_cmd, args, opts) => {
+      const promptText = args.find(a => a.includes('Task requirement:')) || '';
+      const fileMatch = promptText.match(/create ([a-z0-9_.-]+)/i);
+      const filename = fileMatch ? fileMatch[1] : 'output.txt';
+      return spawn(
+        'node',
+        ['-e', `require('fs').writeFileSync(${JSON.stringify(filename)}, 'done\\n'); console.log('completed ${filename}');`],
+        opts
+      );
+    };
+
+    const runState = await startParallelRun({
+      repoDir,
+      runner: 'codex',
+      wait: true,
+      homeDir,
+      spawnImpl: mockSpawn,
+      tasks: [
+        { name: 'task-alpha', prompt: 'create alpha.txt' },
+        { name: 'task-beta', prompt: 'create beta.txt' }
+      ]
+    });
+
+    assert.equal(runState.tasks.length, 2);
+    assert.ok(runState.tasks.every(t => t.status === 'succeeded' && t.exitCode === 0));
+
+    const status = getParallelRunStatus(runState.runId, { homeDir });
+    assert.match(status.tasks[0].logTail, /completed alpha\.txt/);
+
+    const merged = mergeParallelRun(runState.runId, { cleanup: true, homeDir });
+    assert.ok(merged.results.every(r => r.merged === true && r.cleanedUp === true));
+    assert.ok(fs.existsSync(path.join(repoDir, 'alpha.txt')));
+    assert.ok(fs.existsSync(path.join(repoDir, 'beta.txt')));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
